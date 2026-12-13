@@ -9,3 +9,15 @@
 /build
 /captures
 .externalNativeBuild
+
+# Local Android signing keys and build outputs
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pass
+keystore.properties
+signing.properties
+*.apk
+*.aab
+*.idsig

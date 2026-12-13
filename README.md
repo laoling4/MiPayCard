@@ -1,3 +1,63 @@
+# MiPayCard KSU Edition
+
+基于 [gddhy/MiPayCard](https://github.com/gddhy/MiPayCard) 的 Android 卡面工具。可以从首页选择内置或个人图片，预览、裁剪后替换小米智能卡等应用的卡面图片缓存，也可以从首次备份恢复原图。
+
+当前版本为 **1.3.6-KSU**（versionCode 63），包名为 `com.hy.mipaycard`。查看和保存素材无需 Root。读取和替换目标应用的卡面需要在 KernelSU 或 Magisk 中授权。
+
+[安装、升级和构建](KSU-Edition.md) · [验证记录与真机清单](KSU-Tests.md) · [1.3.6 修改文件清单](CHANGED-FILES.txt)
+
+<p>
+  <img src="docs/images/Home-Android12.png" width="230" alt="Android 12 模拟器显示两张内置卡面">
+  <img src="docs/images/Home-API31-Saved-Material.png" width="230" alt="API 31 组件测试中，首页显示两张内置卡面及另存的测试素材">
+</p>
+
+左图为 Android 12 模拟器截图，右图为 API 31 组件测试保存个人素材后的界面。
+
+## 使用
+
+- **个人素材**。点「选择图片」，勾选「保存到列表」后点「仅保存」。要显示已有文件夹中的图片，打开右上角菜单，点「选择外部卡面目录」。
+- **替换和恢复**。先在智能卡里打开需要更换的卡片，让应用生成图片缓存。回到工具，点选素材和目标卡面。长按目标卡面可恢复本工具备份的原图。
+- **检查目录访问**。在「设置 → 卡面诊断」中检查 UID、挂载视图和图片读取结果。首页列出自选素材，诊断中的数字统计的是目标应用缓存里的图片。
+
+Android 12 机主用户的「保存到列表」目录为 `Android/data/com.hy.mipaycard/files/Pictures/MiPayCard/List/`。同签名 KSU 版可以直接覆盖升级。卸载前请另存需要保留的素材，并按需恢复已替换的卡面。
+
+## 兼容性
+
+在 Android 12 真机上，KernelSU 授权成功后，默认挂载视图仍可能看不到智能卡缓存。1.3.5-KSU 起，工具会在需要时尝试系统挂载视图。真机已验证智能卡图片读取和解码，替换与恢复仍待验证。小米钱包适配依赖旧版卡面缓存目录。
+
+## 版本记录
+
+| Git 标签 | 主要变化 |
+| --- | --- |
+| [`v1.3.6-KSU`](https://github.com/laoling4/MiPayCard/tree/v1.3.6-KSU) | 恢复两张原版内置卡面，支持无扩展名图片和仅保存到首页 |
+| [`v1.3.5-KSU`](https://github.com/laoling4/MiPayCard/tree/v1.3.5-KSU) | 修复部分 KernelSU 环境中默认挂载视图看不到智能卡缓存的问题 |
+| [`v1.3.4-KSU`](https://github.com/laoling4/MiPayCard/tree/v1.3.4-KSU) | 引入非交互式 SU、私有预览、替换前备份、写入校验、回退和诊断 |
+
+## 本地构建
+
+安装 JDK 17、Android SDK Platform 30 和 Build Tools 30.0.3，设置 `ANDROID_HOME` 后，在项目根目录运行以下命令。
+
+```sh
+./gradlew --no-daemon clean :app:testDebugUnitTest :app:assembleRelease
+```
+
+未签名 APK 位于 `app/build/outputs/apk/release/app-release-unsigned.apk`。安装前请按[签名说明](KSU-Edition.md#编译与签名)完成对齐和签名。用自己的证书签名后，后续升级应继续使用同一证书。
+
+## 项目来源
+
+本仓库保留上游至 [`aa6384d`](https://github.com/gddhy/MiPayCard/commit/aa6384dc948490ebb3326f23805354aa8c8e157e) 的完整提交历史。原项目作者为 gddhy，原 README 由[星野みなと](https://github.com/Skimige)撰写。该上游版本未附项目级许可文件，相关署名、用户协议和隐私政策入口见[许可说明](KSU-Edition.md#署名及许可证)。
+
+如需跟踪上游，在新克隆的仓库中运行以下命令。
+
+```sh
+git remote add upstream https://github.com/gddhy/MiPayCard.git
+git fetch upstream
+git log --oneline HEAD..upstream/master
+```
+
+<details>
+<summary>展开原项目 README（历史版本的使用说明）</summary>
+
 # MiPay 卡面工具
 ```
 近日我平台陆续收到涉及软件侵权的律师函，现做相关说明，涉及的主要内容如下：  
@@ -164,3 +224,6 @@
 （更多问题待补充）
 
 BTW，这个 README 是 [星野みなと](https://github.com/Skimige) 写的。
+
+
+</details>

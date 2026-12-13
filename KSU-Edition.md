@@ -42,7 +42,7 @@ adb install -r MiPayCard-1.3.6-KSU.apk
 adb install MiPayCard-1.3.6-KSU.apk
 ```
 
-同包名的签名冲突通常显示 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。本次构建证书的 SHA-256 为 `8084e71a0f1676ee5cd956532e99d5b45f027f1815e90347fb94b1de1d529cd4`。发行文件和源码压缩包另附 SHA-256 校验清单。
+同包名的签名冲突通常显示 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。本次构建证书的 SHA-256 为 `8084e71a0f1676ee5cd956532e99d5b45f027f1815e90347fb94b1de1d529cd4`。版本标签的注释记录原构建 APK 的 SHA-256。修改文件清单内的源码包摘要对应当时的源码归档，GitHub 自动生成的 ZIP 使用自己的归档格式。
 
 ## 原版故障定位
 
@@ -70,7 +70,7 @@ adb install MiPayCard-1.3.6-KSU.apk
 
 构建环境为 Debian 13 x86_64、Azul Zulu OpenJDK 17.0.15、Gradle Wrapper 7.4、Android Gradle Plugin 7.3.1、Android SDK Platform 30 修订 3、Build Tools 30.0.3、Platform Tools 35.0.2。最低 API 19，targetSdk 和 compileSdk 均为 30。测试使用 JUnit 4.13.2、Robolectric 4.11.1 和 API 31 原生图形模式。首次构建需要下载 Gradle 与 Maven 依赖，构建仓库包括 Google Maven、Maven Central 和上游 uCrop 使用的 JitPack。
 
-在解压后的项目根目录执行。环境中应提供 JDK 17 和 Android SDK。示例中的 `ANDROID_HOME` 为本机 SDK 路径。
+在克隆或解压后的项目根目录执行以下命令。环境中应提供 JDK 17 和 Android SDK。示例中的 `ANDROID_HOME` 为本机 SDK 路径。
 
 ```sh
 sdkmanager "platform-tools" "platforms;android-30" "build-tools;30.0.3"
