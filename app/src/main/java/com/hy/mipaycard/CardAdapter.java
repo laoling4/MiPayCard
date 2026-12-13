@@ -29,11 +29,12 @@ import java.util.List;
 
 import static com.hy.mipaycard.Config.defaultSet;
 import static com.hy.mipaycard.MainActivity.ref_media;
-import static com.hy.mipaycard.MainActivity.saveFileFromSAF;
+import com.hy.mipaycard.Utils.CardIO;
+import android.app.Activity;
 
 public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
 
-    private Context mContext;
+    private final Activity mContext;
 
     private List<Card> mCardList;
 
@@ -50,144 +51,76 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
         }
     }
 
-    public CardAdapter(List<Card> cardList) {
+    public CardAdapter(Activity activity, List<Card> cardList) {
+        mContext = activity;
         mCardList = cardList;
     }
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        if (mContext == null) {
-            mContext = parent.getContext();
-        }
         View view = LayoutInflater.from(mContext).inflate(R.layout.card_item, parent, false);
         final ViewHolder holder = new ViewHolder(view);
         holder.cardView.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View view) {
                 final int position = holder.getAbsoluteAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return true;
                 final Card card = mCardList.get(position);
-                //final File file = card.getImageFile();
-                if (position > 1){
-                    final String[] list;
-                    if(card.isFile()){
-                        list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","重命名","删除"};
-                    } else {
-                        list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","删除"};
-                    }
-                    new AlertDialog.Builder(mContext)
-                            .setTitle(card.getName())
-                            .setItems(list, new DialogInterface.OnClickListener() {
-                                @Override
-                                public void onClick(DialogInterface dialogInterface, int i) {
-                                    if(i==list.length-1){
-                                        i=-1;
-                                    }
-                                    switch (i){
-                                        case 0:
-                                            if(card.isFile()) {
-                                                final File file = card.getImageFile();
-                                                setCard(file.getPath());
-                                            } else {
-                                                File f = saveFileFromSAF(mContext,card.getUri());
-                                                if(f!=null)
-                                                    setCard(f.getPath());
-                                                else
-                                                    Toast.makeText(mContext,"文件读取失败",Toast.LENGTH_LONG).show();
-                                            }
-                                            break;
-                                        case 1:
-                                            if(card.isFile()) {
-                                                final File file = card.getImageFile();
-                                                setCard(file.getPath(),true);
-                                            } else {
-                                                File f = saveFileFromSAF(mContext,card.getUri());
-                                                if(f!=null)
-                                                    setCard(f.getPath(),true);
-                                                else
-                                                    Toast.makeText(mContext,"文件读取失败",Toast.LENGTH_LONG).show();
-                                            }
-                                            //setCard(file.getPath(),true);
-                                            break;
-                                        //裁切圆角
-                                        case 2:
-                                            if(card.isFile()){
-                                                RoundImageActivity.openRoundImage(mContext,card.getImageFile().getPath());
-                                            } else {
-                                                File file = MainActivity.saveFileFromSAF(mContext,card.getUri());
-                                                if(file!=null)
-                                                    RoundImageActivity.openRoundImage(mContext,file.getPath());
-                                            }
-                                            break;
-                                        case 3:
-                                            View view = setView(card,true);
-                                            final EditText editText = (EditText)view.findViewById(R.id.dialog_edit);
-                                            new AlertDialog.Builder(mContext)
-                                                    .setTitle("重命名")
-                                                    .setView(view)
-                                                    .setPositiveButton("确定", new DialogInterface.OnClickListener() {
-                                                        @Override
-                                                        public void onClick(DialogInterface dialogInterface, int i) {
-                                                            String input = editText.getText().toString();
-                                                            if (input.length()==0){
-                                                                Toast.makeText(mContext,"未输入文件名",Toast.LENGTH_LONG).show();
-                                                            } else {
-                                                                if(card.isFile()) {
-                                                                    File file = card.getImageFile();
-                                                                    boolean b = renameFile(file, input);
-                                                                    if (b) {
-                                                                        ref_media(mContext, file);
-                                                                        ref_media(mContext, new File(file.getParentFile(), input));
-                                                                        LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
-                                                                    } else {
-                                                                        Toast.makeText(mContext, "重命名失败", Toast.LENGTH_LONG).show();
-                                                                    }
-                                                                } else {
-                                                                    //todo
-                                                                    //Toast.makeText(mContext, "该文件暂不支持重命名", Toast.LENGTH_LONG).show();
-
-                                                                    DocumentFile documentFile = DocumentFile.fromSingleUri(mContext,card.getUri());
-                                                                    boolean b;
-                                                                    try {
-                                                                        b = documentFile.renameTo(input);
-                                                                    } catch (Exception e){
-                                                                        e.printStackTrace();
-                                                                        b = false;
-                                                                    }
-                                                                    if (b) {
-                                                                        LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
-                                                                    } else {
-                                                                        Toast.makeText(mContext, "重命名失败", Toast.LENGTH_LONG).show();
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    })
-                                                    .setNegativeButton("取消",null)
-                                                    .show();
-                                            break;
-                                        case -1:
-                                            View delView = setView(card,false);
-                                            new AlertDialog.Builder(mContext)
-                                                    .setTitle("删除")
-                                                    .setMessage("您确定要删除 "+card.getName()+" ？")
-                                                    .setView(delView)
-                                                    .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                                                        @Override
-                                                        public void onClick(DialogInterface dialogInterface, int i) {
+                final String[] list;
+                if(card.isFile()){
+                    list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","重命名","删除"};
+                } else {
+                    list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","删除"};
+                }
+                new AlertDialog.Builder(mContext)
+                        .setTitle(card.getName())
+                        .setItems(list, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialogInterface, int i) {
+                                if(i==list.length-1){
+                                    i=-1;
+                                }
+                                switch (i){
+                                    case 0:
+                                        withImage(card, file -> setCard(file.getPath()));
+                                        break;
+                                    case 1:
+                                        withImage(card, file -> setCard(file.getPath(), true));
+                                        break;
+                                    case 2:
+                                        withImage(card, file -> RoundImageActivity.openRoundImage(mContext, file.getPath()));
+                                        break;
+                                    case 3:
+                                        View view = setView(card,true);
+                                        final EditText editText = (EditText)view.findViewById(R.id.dialog_edit);
+                                        new AlertDialog.Builder(mContext)
+                                                .setTitle("重命名")
+                                                .setView(view)
+                                                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                                                    @Override
+                                                    public void onClick(DialogInterface dialogInterface, int i) {
+                                                        String input = editText.getText().toString();
+                                                        if (input.length()==0){
+                                                            Toast.makeText(mContext,"未输入文件名",Toast.LENGTH_LONG).show();
+                                                        } else {
                                                             if(card.isFile()) {
-                                                                File file =card.getImageFile();
-                                                                boolean b = file.delete();
+                                                                File file = card.getImageFile();
+                                                                boolean b = renameFile(file, input);
                                                                 if (b) {
                                                                     ref_media(mContext, file);
+                                                                    ref_media(mContext, new File(file.getParentFile(), input));
                                                                     LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
                                                                 } else {
-                                                                    Toast.makeText(mContext, "删除失败", Toast.LENGTH_LONG).show();
+                                                                    Toast.makeText(mContext, "重命名失败", Toast.LENGTH_LONG).show();
                                                                 }
                                                             } else {
+                                                                //todo
+                                                                //Toast.makeText(mContext, "该文件暂不支持重命名", Toast.LENGTH_LONG).show();
+
                                                                 DocumentFile documentFile = DocumentFile.fromSingleUri(mContext,card.getUri());
                                                                 boolean b;
                                                                 try {
-                                                                    b = documentFile.delete();
+                                                                    b = documentFile.renameTo(input);
                                                                 } catch (Exception e){
                                                                     e.printStackTrace();
                                                                     b = false;
@@ -195,21 +128,59 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
                                                                 if (b) {
                                                                     LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
                                                                 } else {
-                                                                    Toast.makeText(mContext, "删除失败", Toast.LENGTH_LONG).show();
+                                                                    Toast.makeText(mContext, "重命名失败", Toast.LENGTH_LONG).show();
                                                                 }
                                                             }
                                                         }
-                                                    })
-                                                    .setNegativeButton("取消",null)
-                                                    .show();
+                                                    }
+                                                })
+                                                .setNegativeButton("取消",null)
+                                                .show();
+                                        break;
+                                    case -1:
+                                        View delView = setView(card,false);
+                                        new AlertDialog.Builder(mContext)
+                                                .setTitle("删除")
+                                                .setMessage("您确定要删除 "+card.getName()+" ？")
+                                                .setView(delView)
+                                                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
+                                                    @Override
+                                                    public void onClick(DialogInterface dialogInterface, int i) {
+                                                        if(card.isFile()) {
+                                                            File file =card.getImageFile();
+                                                            boolean b = file.delete();
+                                                            if (b) {
+                                                                ref_media(mContext, file);
+                                                                LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
+                                                            } else {
+                                                                Toast.makeText(mContext, "删除失败", Toast.LENGTH_LONG).show();
+                                                            }
+                                                        } else {
+                                                            DocumentFile documentFile = DocumentFile.fromSingleUri(mContext,card.getUri());
+                                                            boolean b;
+                                                            try {
+                                                                b = documentFile.delete();
+                                                            } catch (Exception e){
+                                                                e.printStackTrace();
+                                                                b = false;
+                                                            }
+                                                            if (b) {
+                                                                LocalBroadcastManager.getInstance(mContext).sendBroadcast(new Intent(Config.localAction));//发送本地广播
+                                                            } else {
+                                                                Toast.makeText(mContext, "删除失败", Toast.LENGTH_LONG).show();
+                                                            }
+                                                        }
+                                                    }
+                                                })
+                                                .setNegativeButton("取消",null)
+                                                .show();
 
-                                            break;
-                                        default:
-                                    }
+                                        break;
+                                    default:
                                 }
-                            })
-                            .show();
-                }
+                            }
+                        })
+                        .show();
                 return true;
             }
         });
@@ -217,17 +188,9 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
             @Override
             public void onClick(View v) {
                 final int position = holder.getAbsoluteAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return;
                 final Card card = mCardList.get(position);
-                if(card.isFile()) {
-                    final File file = card.getImageFile();
-                    setCard(file.getPath());
-                } else {
-                    File f = saveFileFromSAF(mContext,card.getUri());
-                    if(f!=null)
-                        setCard(f.getPath());
-                    else
-                        Toast.makeText(mContext,"文件读取失败",Toast.LENGTH_LONG).show();
-                }
+                withImage(card, file -> setCard(file.getPath()));
             }
         });
         return holder;
@@ -246,6 +209,11 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
     @Override
     public int getItemCount() {
         return mCardList.size();
+    }
+
+    private void withImage(Card card, CardIO.Done<File> done) {
+        if (card.isFile()) done.accept(card.getImageFile());
+        else MainActivity.importSelection(mContext, card.getUri(), done);
     }
 
     private void setCard(String path){

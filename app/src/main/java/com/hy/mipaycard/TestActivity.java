@@ -52,7 +52,7 @@ import okhttp3.Callback;
 import okhttp3.Response;
 
 import static com.hy.mipaycard.BaseApplication.getContext;
-import static com.hy.mipaycard.Utils.cmdUtil.runRootShell;
+import com.hy.mipaycard.Utils.CardDiagnostics;
 
 public class TestActivity extends AppCompatActivity {
     private static final int ProgressBar_Default = 0;
@@ -155,12 +155,9 @@ public class TestActivity extends AppCompatActivity {
     }
 
     public void onTestRoot(View view) {
-        addText("打开/data目录：\n"+runRootShell(new String[]{"cd /data","ls"}));
+        CardDiagnostics.show(this);
     }
 
-    public void onTestRootData(View view) {
-        addText("打开/data/data目录：\n"+runRootShell(new String[]{"cd /data/data","ls"}));
-    }
 
     String getLink(){
         String link = "";

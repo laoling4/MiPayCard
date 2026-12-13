@@ -1,0 +1,52 @@
+MiPayCard KSU Edition 1.3.4-KSU / 61
+上游基线 aa6384dc948490ebb3326f23805354aa8c8e157e
+对照版本 1.3.3 / 60：d6d094c85c5901cb07530b213f1644e555ad044b
+M 修改，A 新增，D 删除。共 47 个文件。
+
+A	CHANGED-FILES.txt
+A	KSU-Edition.md
+A	KSU-Tests.md
+M	app/build.gradle
+M	app/src/main/AndroidManifest.xml
+M	app/src/main/java/com/hy/mipaycard/BitmapCropActivity.java
+M	app/src/main/java/com/hy/mipaycard/CardAdapter.java
+M	app/src/main/java/com/hy/mipaycard/Config.java
+M	app/src/main/java/com/hy/mipaycard/EmailActivity.java
+M	app/src/main/java/com/hy/mipaycard/MainActivity.java
+M	app/src/main/java/com/hy/mipaycard/MainUtils.java
+M	app/src/main/java/com/hy/mipaycard/OpenActivity.java
+M	app/src/main/java/com/hy/mipaycard/RoundImageActivity.java
+D	app/src/main/java/com/hy/mipaycard/SetCard/OnePlus/List_Adapter.java
+D	app/src/main/java/com/hy/mipaycard/SetCard/OnePlus/List_card.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/OnePlus/SetCardOnePlusActivity.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/SetCardActivity.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/set_card/List_Adapter.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/set_card/SetCardNewActivity.java
+D	app/src/main/java/com/hy/mipaycard/SetCard/set_card_img_title/List_Adapter.java
+D	app/src/main/java/com/hy/mipaycard/SetCard/set_card_img_title/List_card.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/set_card_img_title/SetCardImgActivity.java
+M	app/src/main/java/com/hy/mipaycard/ShareActivity.java
+M	app/src/main/java/com/hy/mipaycard/TestActivity.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CacheAccess.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CardCache.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CardDiagnostics.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CardIO.java
+M	app/src/main/java/com/hy/mipaycard/Utils/CardList.java
+M	app/src/main/java/com/hy/mipaycard/Utils/cmdUtil.java
+M	app/src/main/java/com/hy/mipaycard/setting/SettingsFragment.java
+M	app/src/main/java/com/hy/mipaycard/shortcuts/CardDefaultActivity.java
+M	app/src/main/java/com/hy/mipaycard/shortcuts/SetMenuPermissionActivity.java
+M	app/src/main/res/layout/activity_test.xml
+M	app/src/main/res/values/strings.xml
+M	app/src/main/res/xml/file_paths.xml
+M	app/src/main/res/xml/root_preferences.xml
+A	app/src/main/resources/com/hy/mipaycard/Utils/cache.sh
+A	app/src/test/java/com/hy/mipaycard/Utils/Android12StorageTest.java
+A	app/src/test/java/com/hy/mipaycard/Utils/CardCacheTest.java
+A	app/src/test/resources/images/14505267.png
+A	app/src/test/resources/images/16720401.png
+A	app/src/test/resources/images/30634.png
+M	build.gradle
+M	gradle/wrapper/gradle-wrapper.properties
+M	gradlew
+A	tools/test-android-cache.py

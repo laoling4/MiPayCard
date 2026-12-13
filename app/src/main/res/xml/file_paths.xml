@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <cache-path name="card_share" path="card-share/" />
     <external-path
         name="external_storage_root"
         path="." />

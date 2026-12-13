@@ -1,7 +1,8 @@
 package com.hy.mipaycard.SetCard.set_card;
 
 import android.content.Context;
-import android.graphics.BitmapFactory;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.request.RequestOptions;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -37,8 +38,8 @@ public class List_Adapter extends ArrayAdapter<List_card> {
             view = convertView;
             viewHolder = (ViewHolder) view.getTag();
         }
-        //Glide.with(getContext()).load(list_card.getImageFile()).into(viewHolder.cardImage);
-        viewHolder.cardImage.setImageBitmap(BitmapFactory.decodeFile(list_card.getImageFile().getPath()));
+        Glide.with(view).load(list_card.getImageFile()).apply(new RequestOptions()
+                .override(320, 202).diskCacheStrategy(DiskCacheStrategy.NONE)).into(viewHolder.cardImage);
         viewHolder.cardName.setText(list_card.getName());
         return view;
     }

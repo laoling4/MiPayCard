@@ -1,182 +1,194 @@
 package com.hy.mipaycard.Utils;
 
-import android.util.Log;
-
-import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
+import java.io.Closeable;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
-import static com.hy.mipaycard.Config.mi_wallet;
-import static com.hy.mipaycard.Config.pay_pic;
+/** One non-interactive su process per operation. Binary stdout is never mixed with diagnostics. */
+public final class cmdUtil {
+    public static final int IMAGE_LIMIT = 16 * 1024 * 1024;
+    static final int TEXT_LIMIT = 1024 * 1024;
+    private final List<String> candidates;
+    private final long timeoutMs;
+    private String executable;
 
-import com.hy.mipaycard.Config;
-
-public class cmdUtil
-{
-	public static String runRootShell(String[] cmds){    
-
-        String result = null;
-        int ret = -1;
-        java.lang.Process process;    
-        try {
-            process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            for(int i=0; i< cmds.length; i++) {
-                os.writeBytes(cmds[i] + "\n");
+    public cmdUtil() {
+        LinkedHashSet<String> paths = new LinkedHashSet<>();
+        paths.add("/system/bin/su");
+        String path = System.getenv("PATH");
+        if (path != null) {
+            for (String dir : path.split(":")) {
+                if (dir.startsWith("/")) paths.add(new File(dir, "su").getAbsolutePath());
             }
-            os.writeBytes("exit\n");
-            os.flush();
+        }
+        paths.add("/system/xbin/su");
+        candidates = new ArrayList<>(paths);
+        timeoutMs = 20000;
+    }
+
+    cmdUtil(List<String> candidates, long timeoutMs) {
+        this.candidates = candidates;
+        this.timeoutMs = timeoutMs;
+    }
+
+    public static class Failure extends IOException {
+        public final Integer exitCode;
+        public final String su;
+        Failure(String reason, Integer exitCode, String su) {
+            super(reason);
+            this.exitCode = exitCode;
+            this.su = su;
+        }
+    }
+
+    static final class Result {
+        final int exitCode;
+        final byte[] stdout;
+        final String stderr;
+        Result(int code, byte[] out, byte[] err) {
+            exitCode = code;
+            stdout = out;
+            stderr = new String(err, StandardCharsets.UTF_8);
+        }
+        String text() { return new String(stdout, StandardCharsets.UTF_8); }
+    }
+
+    public String authorize() throws Failure {
+        for (String path : candidates) {
+            Result result;
             try {
-                ret = process.waitFor();
-                Log.d("lx", "ret= " + ret);
-            } catch (InterruptedException e) {
-                e.printStackTrace();
+                result = execute(path, "id -u", null, 4096);
+            } catch (LaunchFailure missing) {
+                continue;
             }
-            os.close();
-
-            ByteArrayOutputStream resultOutStream = new ByteArrayOutputStream();
-            InputStream errorInStream = new BufferedInputStream(process.getErrorStream());
-            InputStream processInStream = new BufferedInputStream(process.getInputStream());
-            int num = 0;
-
-            byte[] bs = new byte[1024];
-
-            while((num=errorInStream.read(bs))!=-1){
-
-                resultOutStream.write(bs,0,num);
-
+            String uid = result.text().trim();
+            if (result.exitCode == 0 && uid.equals("0")) {
+                executable = path;
+                return path;
             }
-
-            while((num=processInStream.read(bs))!=-1){
-
-                resultOutStream.write(bs,0,num);
-
-			}
-
-            result=new String(resultOutStream.toByteArray());
-
-            //println( "result: " + result);
-
-            errorInStream.close();
-            errorInStream=null;
-
-            processInStream.close();
-            processInStream=null;
-
-            resultOutStream.close();
-            resultOutStream=null;
-
-        } catch (IOException e) {
-            e.printStackTrace();
+            String error = result.stderr.toLowerCase(Locale.ROOT);
+            if (result.exitCode == 0 && uid.matches("[0-9]{1,10}"))
+                throw new Failure("Root 未授权，id -u 返回 " + uid, 0, path);
+            boolean denied = ((result.exitCode == 1 || result.exitCode == 255) && error.trim().isEmpty())
+                    || error.contains("denied") || error.contains("not allowed") || error.contains("refused")
+                    || error.contains("not permitted") || error.contains("unauthorized");
+            throw new Failure(denied ? "Root 未授权或未取得 UID 0" : "SU 验证命令执行异常", result.exitCode, path);
         }
-
-
-		result =  "result code: " + ret + " details: \n" +result;
-        return result;    
-    } 
-	
-	public static String[] getTsmclient(){
-		String str = runRootShell(new String[]{"cd "+pay_pic,"ls"});
-		return makeLog(str);
+        throw new Failure("SU 不可用，未能启动可执行文件", null, null);
     }
 
-    private static String[] makeLog(String cmdLog){
-        List<String> strList = new ArrayList<String>();
-        while(cmdLog.contains(".0")){
-            String name = tiqu(cmdLog,"\n",".0")+".0";
-            if(name.contains(" \n")){
-                //未知bug，有时文件名前会有" \n"
-                name = name.replace(" \n","");
-            }
-            strList.add(name);
-            cmdLog=cmdLog.replace(name," ");
-        }
-        return strList.toArray(new String[strList.size()]);
-    }
-
-    public static String[] getMiWallet(){
-        String str = runRootShell(new String[]{"cd "+mi_wallet,"ls"});
-        return makeLog(str);
-    }
-
-    //一加设备
-    public static String[] getOnePlusList(){
-        String str = runRootShell(new String[]{"cd "+ Config.OnePlusPath,"ls"});
-        return makeLog(str);
-    }
-
-    public static boolean isRooted(){
-	    String log = runRootShell(new String[]{"cd /data","ls"});
-	    return !log.contains("Permission denied");
-    }
-	
-	public static String tiqu(String text,String textTop,String textLast){
-		return text.substring(text.indexOf(textTop)+textTop.length(),text.indexOf(textLast));
-	}
-
-    public static String runWhoami(){
-
-        String result = null;
-        int ret = -1;
-        java.lang.Process process;
+    Result run(String script, byte[] input, int maxOutput) throws Failure {
+        if (executable == null) authorize();
         try {
-            process = Runtime.getRuntime().exec("whoami");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            os.writeBytes("exit\n");
-            os.flush();
-            try {
-                ret = process.waitFor();
-                Log.d("lx", "ret= " + ret);
-            } catch (InterruptedException e) {
-                e.printStackTrace();
-            }
-            os.close();
-
-            ByteArrayOutputStream resultOutStream = new ByteArrayOutputStream();
-            InputStream errorInStream = new BufferedInputStream(process.getErrorStream());
-            InputStream processInStream = new BufferedInputStream(process.getInputStream());
-            int num = 0;
-
-            byte[] bs = new byte[1024];
-
-            while((num=errorInStream.read(bs))!=-1){
-
-                resultOutStream.write(bs,0,num);
-
-            }
-
-            while((num=processInStream.read(bs))!=-1){
-
-                resultOutStream.write(bs,0,num);
-
-            }
-
-            result = resultOutStream.toString();
-
-            //println( "result: " + result);
-
-            errorInStream.close();
-            errorInStream=null;
-
-            processInStream.close();
-            processInStream=null;
-
-            resultOutStream.close();
-            resultOutStream=null;
-
-        } catch (IOException e) {
-            e.printStackTrace();
+            Result result = execute(executable, script, input, maxOutput);
+            if (result.exitCode == 1 || result.exitCode == 255) authorize();
+            return result;
+        } catch (LaunchFailure e) {
+            throw new Failure("SU 进程无法启动", null, executable);
         }
+    }
 
+    String path() { return executable; }
 
-        //result =  "result code: " + ret + " details: \n" +result;
-        if (result != null) {
-            result = result.replace("\n","");
+    static String quote(String name) { return "'" + name.replace("'", "'\\''") + "'"; }
+
+    private static final class LaunchFailure extends IOException {}
+
+    private Result execute(String path, String script, byte[] input, int limit) throws Failure, LaunchFailure {
+        Process process;
+        try {
+            process = new ProcessBuilder(path, "-c", script).start();
+        } catch (IOException | SecurityException e) {
+            throw new LaunchFailure();
         }
-        return result;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        FutureTask<byte[]> stdout = start(() -> drain(process.getInputStream(), limit, true));
+        FutureTask<byte[]> stderr = start(() -> drain(process.getErrorStream(), 8192, false));
+        FutureTask<Void> stdin = start(() -> {
+            try (OutputStream out = process.getOutputStream()) {
+                if (input != null) out.write(input);
+            }
+            return null;
+        });
+        FutureTask<Integer> status = start(process::waitFor);
+        Integer code = null;
+        boolean completed = false;
+        try {
+            code = await(status, deadline);
+            byte[] out = await(stdout, deadline);
+            byte[] err = await(stderr, deadline);
+            // A rejected command may deliberately close stdin. Preserve its real exit status.
+            if (code == 0) await(stdin, deadline);
+            completed = true;
+            return new Result(code, out, err);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Failure("SU 命令已中断", code, path);
+        } catch (TimeoutException e) {
+            throw new Failure("SU 命令超时", code, path);
+        } catch (ExecutionException e) {
+            throw new Failure("SU 数据流读写失败或超过大小限制", code, path);
+        } finally {
+            if (!completed) {
+                process.destroy();
+                try {
+                    // API 19–25 lack Process.destroyForcibly().
+                    Process.class.getMethod("destroyForcibly").invoke(process);
+                } catch (ReflectiveOperationException ignored) { }
+            }
+            // A descendant may still hold a pipe. Never wait on that pipe in the caller.
+            start(() -> {
+                close(process.getOutputStream());
+                close(process.getInputStream());
+                close(process.getErrorStream());
+                return null;
+            });
+        }
+    }
+
+    private static <T> FutureTask<T> start(Callable<T> work) {
+        FutureTask<T> task = new FutureTask<>(work);
+        Thread thread = new Thread(task, "MiPayCard-su");
+        thread.setDaemon(true);
+        thread.start();
+        return task;
+    }
+
+    private static <T> T await(FutureTask<T> task, long deadline)
+            throws InterruptedException, TimeoutException, ExecutionException {
+        return task.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+    }
+
+    private static byte[] drain(InputStream pipe, int limit, boolean rejectOverflow) throws IOException {
+        try (InputStream in = pipe) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[16384];
+            boolean overflow = false;
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                int keep = Math.min(count, limit - bytes.size());
+                bytes.write(buffer, 0, keep);
+                overflow |= keep < count;
+            }
+            if (overflow && rejectOverflow) throw new IOException("output limit");
+            return bytes.toByteArray();
+        }
+    }
+
+    private static void close(Closeable stream) {
+        try { stream.close(); } catch (IOException ignored) { }
     }
 }

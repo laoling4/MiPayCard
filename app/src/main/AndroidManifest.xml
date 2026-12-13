@@ -6,7 +6,6 @@
     <queries>
         <package android:name="com.miui.tsmclient" /><!--小米智能卡-->
         <package android:name="com.mipay.wallet" /><!--小米钱包-->
-        <package android:name="com.topjohnwu.magisk" />
         <package android:name="bin.mt.plus" />
         <package android:name="com.finshell.wallet" /><!--一加-->
     </queries> <!-- 适配安卓11软件包可见性 -->

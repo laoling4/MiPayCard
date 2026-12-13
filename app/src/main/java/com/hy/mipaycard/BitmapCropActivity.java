@@ -1,194 +1,148 @@
 package com.hy.mipaycard;
 
-import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Build;
-import androidx.core.content.FileProvider;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
-
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import com.bumptech.glide.Glide;
 import com.hy.mipaycard.SetCard.SetCardActivity;
-import com.hy.mipaycard.Utils.CardList;
-import com.hy.mipaycard.Utils.PhotoUtils;
+import com.hy.mipaycard.Utils.CardCache;
+import com.hy.mipaycard.Utils.CardIO;
 import com.yalantis.ucrop.UCrop;
-
 import java.io.File;
-
-import static com.hy.mipaycard.Config.fileWork;
-import static com.hy.mipaycard.Config.getTempFile;
-import static com.hy.mipaycard.MainActivity.ref_media;
-import static com.hy.mipaycard.MainUtils.saveBitmapAsPng;
-import static com.hy.mipaycard.MainUtils.toRoundCorner;
+import java.io.FileOutputStream;
+import java.util.UUID;
 
 public class BitmapCropActivity extends AppCompatActivity {
+    private File source, cropped;
     private SharedPreferences pref;
-    private SharedPreferences.Editor editor;
     private String saveName;
-    private boolean isSave;
-    private boolean isFinish =true;
+    private boolean save, auto, cropping;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        pref = getSharedPreferences("set", Context.MODE_PRIVATE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-        Intent intent = getIntent();
-        final String filePath = intent.getStringExtra(Config.open_Crop);
-        final File file = new File(filePath);
-        saveName = file.getName();
-        isSave = pref.getBoolean("CropAutoSave",false);
-
-        View view = LayoutInflater.from(BitmapCropActivity.this).inflate(R.layout.dialog_add,null);
-        ImageView imageView = (ImageView)view.findViewById(R.id.dialog_bmp);
-        final EditText editText = (EditText)view.findViewById(R.id.dialog_edit);
-        editText.setText(saveName);
-        Glide.with(BitmapCropActivity.this).load(file).into(imageView);
-        final CheckBox checkBox = (CheckBox) view.findViewById(R.id.dialog_checkbox);
-        checkBox.setChecked(isSave);
-        final CheckBox checkBox2 = (CheckBox) view.findViewById(R.id.dialog_checkbox_logo);
-        checkBox2.setChecked(pref.getBoolean("isAuto",false));
-
-        new AlertDialog.Builder(BitmapCropActivity.this)
-                .setTitle("已选择图片")
-                .setView(view)
-                .setPositiveButton("直接应用", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialogInterface, int i) {
-                        savePref(checkBox,checkBox2);
-                        checkSave(checkBox,file);
-                        Intent intent = new Intent(BitmapCropActivity.this, SetCardActivity.class);
-                        intent.putExtra(Config.file_Path, filePath);
-                        intent.putExtra(Config.is_Auto, false);
-                        startActivity(intent);
-                        finish();
-                    }
-                })
-                .setNegativeButton("裁剪", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialogInterface, int i) {
-                        isFinish = false;
-                        savePref(checkBox,checkBox2);
-                        if(!checkBox.isChecked()){
-                            checkSave(checkBox,file);
-                        }
-                        if(editText.getText().toString().length()>0){
-                            saveName=editText.getText().toString();
-                        }
-                        Uri cropImageUri = Uri.fromFile(getTempFile());
-                        //Todo test
-                        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.R) {
-                            UCrop.of(Uri.fromFile(new File(filePath)), cropImageUri)
-                                    .withAspectRatio(192, 121)
-                                    .withMaxResultSize(960, 605)
-                                    .start(BitmapCropActivity.this);
-                        } else {
-                            Uri newUri = Uri.parse(PhotoUtils.getPath(BitmapCropActivity.this, Uri.fromFile(new File(filePath))));
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
-                                newUri = FileProvider.getUriForFile(BitmapCropActivity.this, getPackageName() + ".FileProvider", new File(newUri.getPath()));
-                            PhotoUtils.cropImageUri(BitmapCropActivity.this, newUri, cropImageUri, 192, 121, 960, 605, 1);
-                        }
-                    }
-                })
-                //.setCancelable(false)
-                .setNeutralButton("返回", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialogInterface, int i) {
-                        savePref(checkBox,checkBox2);
-                        checkSave(checkBox,file);
-                        finish();
-                    }
-                })
-                .setOnDismissListener(new DialogInterface.OnDismissListener() {
-                    @Override
-                    public void onDismiss(DialogInterface dialogInterface) {
-                        if(isFinish)
-                            finish();
-                    }
-                })
-                .show();
-
-        if(isSave){
-            saveToList(file);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        String path = getIntent().getStringExtra(Config.open_Crop);
+        if (path == null) { finish(); return; }
+        source = new File(path);
+        pref = getSharedPreferences("set", MODE_PRIVATE);
+        saveName = source.getName();
+        if (state != null && state.getBoolean("cropping")) {
+            cropped = new File(state.getString("output"));
+            saveName = state.getString("name");
+            save = state.getBoolean("save");
+            auto = state.getBoolean("auto");
+            cropping = true;
+            return;
         }
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_add, null);
+        Glide.with(this).load(source).into((ImageView)view.findViewById(R.id.dialog_bmp));
+        EditText name = view.findViewById(R.id.dialog_edit);
+        name.setText(saveName);
+        CheckBox store = view.findViewById(R.id.dialog_checkbox);
+        CheckBox logo = view.findViewById(R.id.dialog_checkbox_logo);
+        store.setChecked(pref.getBoolean("CropAutoSave", false));
+        logo.setChecked(pref.getBoolean("isAuto", false));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("已选择图片").setView(view)
+                .setPositiveButton("直接应用", null).setNegativeButton("裁剪", null)
+                .setNeutralButton("返回", (d, w) -> {
+                    remember(store, logo);
+                    complete(source, false);
+                }).setOnCancelListener(d -> finish()).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!name(name)) return;
+            remember(store, logo);
+            dialog.dismiss();
+            complete(source, true);
+        });
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+            if (!name(name)) return;
+            remember(store, logo);
+            dialog.dismiss();
+            CardIO.task(this, () -> {
+                File dir = new File(getCacheDir(), "crop");
+                CardCache.mkdir(dir);
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) {
+                    if (System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+                }
+                return new File(dir, UUID.randomUUID() + ".png");
+            }, file -> {
+                cropped = file;
+                cropping = true;
+                UCrop.of(Uri.fromFile(source), Uri.fromFile(cropped)).withAspectRatio(192, 121)
+                        .withMaxResultSize(960, 605).start(this);
+            }, this::error);
+        });
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == RESULT_OK) {
-            switch (requestCode) {
-                case 1:
-                case UCrop.REQUEST_CROP:
-                    File file = getTempFile();
-                    Bitmap bmp = PhotoUtils.getBitmapFromUri(Uri.fromFile(file), BitmapCropActivity.this);
-                    bmp = toRoundCorner(bmp, 40);
-                    saveBitmapAsPng(bmp, file);
-                    if (pref.getBoolean("CropAutoSave", false)) {
-                        if (!fileWork(BitmapCropActivity.this).exists()) {
-                            fileWork(BitmapCropActivity.this).mkdirs();
-                        }
-                        File f = new File(fileWork(BitmapCropActivity.this), saveName);
-                        CardList.copyFile(file.getPath(), f.getPath());
-                        ref_media(BitmapCropActivity.this, f);
-                        LocalBroadcastManager.getInstance(BitmapCropActivity.this).sendBroadcast(new Intent(Config.localAction));//发送本地广播
-                    }
-                    Intent intent = new Intent(BitmapCropActivity.this, SetCardActivity.class);
-                    intent.putExtra(Config.file_Path, file.getPath());
-                    intent.putExtra(Config.is_Auto, pref.getBoolean("isAuto", false));
-                    startActivity(intent);
-                    finish();
-                    break;
-                default:
-                    finish();
+    private boolean name(EditText edit) {
+        String text = edit.getText().toString().trim();
+        if (text.isEmpty() || text.equals(".") || text.equals("..") || text.contains("/") || text.indexOf(0) >= 0) {
+            edit.setError("请输入有效的图片名称");
+            return false;
+        }
+        saveName = text;
+        return true;
+    }
+    private void remember(CheckBox store, CheckBox logo) {
+        save = store.isChecked();
+        auto = logo.isChecked();
+        pref.edit().putBoolean("CropAutoSave", save).putBoolean("isAuto", auto).apply();
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (cropping && cropped != null) {
+            out.putBoolean("cropping", true);
+            out.putString("output", cropped.getPath());
+            out.putString("name", saveName);
+            out.putBoolean("save", save);
+            out.putBoolean("auto", auto);
+        }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != UCrop.REQUEST_CROP) return;
+        cropping = false;
+        if (result != RESULT_OK || cropped == null) { finish(); return; }
+        CardIO.task(this, () -> {
+            Bitmap bmp = BitmapFactory.decodeFile(cropped.getPath());
+            if (bmp == null) throw new CardCache.Problem("裁剪结果无法解码");
+            Bitmap rounded = MainUtils.toRoundCorner(bmp, 40);
+            bmp.recycle();
+            try (FileOutputStream out = new FileOutputStream(cropped)) {
+                if (!rounded.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new CardCache.Problem("裁剪图片保存失败");
+            } finally { rounded.recycle(); }
+            return cropped;
+        }, file -> complete(file, true), this::error);
+    }
+
+    private void complete(File file, boolean apply) {
+        CardIO.task(this, () -> {
+            if (save) {
+                File dir = Config.fileWork(this);
+                CardCache.mkdir(dir);
+                File dest = new File(dir, saveName);
+                CardCache.write(dest, CardCache.readFile(file), false);
+                MainActivity.ref_media(this, dest);
             }
-        } else {
+            return file.getPath();
+        }, path -> {
+            if (save) LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(Config.localAction));
+            if (apply) startActivity(new Intent(this, SetCardActivity.class).putExtra(Config.file_Path, path)
+                    .putExtra(Config.is_Auto, auto));
             finish();
-        }
+        }, this::error);
     }
-
-    private void savePref(CheckBox autoSave,CheckBox autoLogo){
-        editor = pref.edit();
-        editor.putBoolean("CropAutoSave",autoSave.isChecked());
-        editor.putBoolean("isAuto",autoLogo.isChecked());
-        editor.apply();
-    }
-
-    private void checkSave(CheckBox checkBox,File file){
-        File listFile = new File(fileWork(BitmapCropActivity.this), saveName);
-        if (checkBox.isChecked()) {
-            if(!listFile.exists()){
-                saveToList(file);
-            }
-        } else {
-            if(listFile.exists()){
-                listFile.delete();
-                ref_media(BitmapCropActivity.this,listFile);
-                LocalBroadcastManager.getInstance(BitmapCropActivity.this).sendBroadcast(new Intent(Config.localAction));
-            }
-        }
-    }
-
-    private void saveToList(File file){
-        if (!fileWork(BitmapCropActivity.this).exists()) {
-            fileWork(BitmapCropActivity.this).mkdirs();
-        }
-        File f = new File(fileWork(BitmapCropActivity.this), saveName);
-        if(!f.exists())
-            CardList.copyFile(file.getPath(),f.getPath());
-        ref_media(BitmapCropActivity.this,f);
-        LocalBroadcastManager.getInstance(BitmapCropActivity.this).sendBroadcast(new Intent(Config.localAction));//发送本地广播
-    }
+    private void error(String text) { CardIO.message(this, text); finish(); }
 }

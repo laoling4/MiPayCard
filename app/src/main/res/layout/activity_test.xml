@@ -96,18 +96,12 @@
             <Button
                 android:layout_weight="1"
                 android:textAllCaps="false"
-                android:text="/data"
+                android:text="卡面诊断"
                 android:onClick="onTestRoot"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
 
-            <Button
-                android:layout_weight="1"
-                android:textAllCaps="false"
-                android:text="/data/data"
-                android:onClick="onTestRootData"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+
 
 
         </LinearLayout>

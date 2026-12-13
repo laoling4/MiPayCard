@@ -1,6 +1,5 @@
 package com.hy.mipaycard;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Build;
 import android.os.Environment;
@@ -23,16 +22,6 @@ public class Config {
             return new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MiPayCard/List");
         }
     }
-    @SuppressLint("SdCardPath")
-    public static final String pay_pic = "/data/data/com.miui.tsmclient/cache/image_manager_disk_cache";
-    @SuppressLint("SdCardPath")
-    public static final String mi_wallet = "/data/data/com.mipay.wallet/cache/image_manager_disk_cache";
-    public static final String OnePlusPath = "/storage/self/primary/Android/data/com.finshell.wallet/files/Finshell/Wallet/DownloadPics";
-
-    public static File getTempFile(){
-        return new File(getExternalCache(), "temp_MiPayCard.png");
-    }
-
     public static File getExternalCache(){
         Context context = getContext();
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.R){

@@ -16,7 +16,6 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
@@ -25,12 +24,9 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.by_syk.lib.uri.UriAnalyser;
 
 import java.io.File;
-import java.util.Objects;
 
-import static com.by_syk.lib.uri.UriAnalyser.getRealPath;
 import static com.hy.mipaycard.Config.fileWork;
 import static com.hy.mipaycard.Config.getExternalCache;
 import static com.hy.mipaycard.MainActivity.ref_media;
@@ -99,71 +95,19 @@ public class RoundImageActivity extends AppCompatActivity {
         //todo
         Intent intent = getIntent();
         String action = intent.getAction();
-        if (Intent.ACTION_VIEW.equals(action)) {
-            Uri uri = intent.getData();
-            String data = intent.getDataString();
-            String str = null;
-            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q) {
-                try {
-                    if (!data.contains("file://")) {
-                        File f = MainActivity.saveFileFromSAF(this, uri);
-                        if (f != null)
-                            str = f.getPath();
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    Toast.makeText(this, "文件读取失败", Toast.LENGTH_LONG).show();
-                }
-            } else{
-                filePath=getRealPath(this,uri);
-                displayImage(filePath);
-            }
-
-            if (str!=null){
-                filePath =str;
-                displayImage(filePath);
-            }
-        } else if(Objects.equals(action, "Round_Image")){
-            String path = null;
-            try {
-                path = intent.getExtras().getString("path");
-            } catch (Exception e){
-                e.printStackTrace();
-            }
-            if(path!=null){
-                filePath =path;
-                displayImage(filePath);
-            }
-        } else if(Intent.ACTION_SEND.equals(action)){
-            String path = null;
-            Bundle bundle = intent.getExtras();
-            if (bundle != null) {
-                Uri uri = (Uri) bundle.get(Intent.EXTRA_STREAM);
-                if (uri != null) {
-                    if (Build.VERSION.SDK_INT >=Build.VERSION_CODES.Q) {
-                        String u = uri.toString();
-                        Log.d("URI: ", "" + u);
-                        try {
-                            if (!u.contains("file://")) {
-                                File f = MainActivity.saveFileFromSAF(this, uri);
-                                if (f != null) {
-                                    path = f.getPath();
-                                }
-                            }
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                        }
-                    } else {
-                        path = UriAnalyser.getRealPath(this, uri);
-                    }
-                }
-            }
-
-            if(path!=null){
-                filePath =path;
-                displayImage(filePath);
-            }
+        if (Intent.ACTION_VIEW.equals(action)) importPicture(intent.getData());
+        else if (Intent.ACTION_SEND.equals(action)) importPicture(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+        else if ("Round_Image".equals(action)) {
+            filePath = intent.getStringExtra("path");
+            displayImage(filePath);
         }
+    }
+
+    private void importPicture(Uri uri) {
+        MainActivity.importSelection(this, uri, file -> {
+            filePath = file.getPath();
+            displayImage(filePath);
+        });
     }
 
     public static void openRoundImage(Context context,String file_Path){
@@ -251,15 +195,8 @@ public class RoundImageActivity extends AppCompatActivity {
         if (resultCode == RESULT_OK) {
             switch (requestCode) {
                 case 1:
-                    filePath = getRealPath(RoundImageActivity.this, data.getData());
-                    displayImage(filePath);
-                    break;
                 case 2:
-                    File f = MainActivity.saveFileFromSAF(this, data.getData());
-                    if (f != null) {
-                        filePath = f.getPath();
-                        displayImage(filePath);
-                    }
+                    if (data != null) importPicture(data.getData());
                     break;
                 default:
                     break;
@@ -274,9 +211,12 @@ public class RoundImageActivity extends AppCompatActivity {
     private void displayImage(String imagePath) {
         if (imagePath != null) {
             textView.setText("已选择："+imagePath);
-            Bitmap bitmap = BitmapFactory.decodeFile(imagePath);
-            bitmap = toRoundCorner(bitmap,pref.getInt("pixels",40));
-            imageView.setImageBitmap(bitmap);
+            int radius = pref.getInt("pixels", 40);
+            com.hy.mipaycard.Utils.CardIO.task(this, () -> {
+                Bitmap bitmap = BitmapFactory.decodeFile(imagePath);
+                if (bitmap == null) throw new java.io.IOException("图片无法解码");
+                return toRoundCorner(bitmap, radius);
+            }, imageView::setImageBitmap, text -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
         } else {
             Toast.makeText(this, "图片获取失败", Toast.LENGTH_SHORT).show();
         }

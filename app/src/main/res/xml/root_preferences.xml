@@ -6,14 +6,6 @@
     <PreferenceCategory
         app:title="卡面修改">
         <ListPreference
-            app:key="set_type_key"
-            app:title="修改方式"
-            app:entries="@array/card_set"
-            app:entryValues="@array/card_set_value"
-            app:defaultValue="1" />
-
-        <ListPreference
-            app:isPreferenceVisible="false"
             app:key="set_type_pay_key"
             app:title="修改方式"
             app:entries="@array/card_set_pay"
@@ -37,7 +29,7 @@
 
         <Preference
             app:title="阻止替换"
-            app:summary="可阻止卡面被替换成系统默认图片"
+            app:summary="设置替换后图片的只读保护"
             app:key="PreventReplacement" />
 
         <Preference
@@ -50,10 +42,9 @@
             app:key="ShowAbout" />
 
         <Preference
-            app:isPreferenceVisible="false"
-            app:title="重要提示"
-            app:summary="前往Magisk-挂载命名空间-选择全局命名空间"
-            app:key="tips11" />
+            app:title="卡面诊断"
+            app:summary="检查 Root、缓存目录和图片读取结果，复制诊断报告"
+            app:key="CardDiagnostics" />
 
     </PreferenceCategory>
 

@@ -2,7 +2,6 @@ package com.hy.mipaycard.Utils;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.res.AssetManager;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -19,19 +18,17 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.hy.mipaycard.Config.fileWork;
 
 public class CardList {
-    private static String[] CardName;
-    private static String[] CardFile;
+    private static String[] CardName = new String[0];
+    private static String[] CardFile = new String[0];
 
-    public static String getAboutText(){
+    public static synchronized String getAboutText(){
         String str = "关于信息";
         for (int i = 0;i<CardFile.length;i++){
             if(str.equals(CardFile[i])){
@@ -41,7 +38,7 @@ public class CardList {
         return str;
     }
 
-    public static String getCardName(String cardFile){
+    public static synchronized String getCardName(String cardFile){
         for (int i = 0;i<CardFile.length;i++){
             if(cardFile.equals(CardFile[i])){
                 return CardName[i];
@@ -50,23 +47,12 @@ public class CardList {
         return cardFile;
     }
 
-    public static String[] getCardName(String[] cardFile){
+    public static synchronized String[] getCardName(String[] cardFile){
         String[] tmp = new String[cardFile.length];
         for(int i = 0;i<tmp.length;i++){
             tmp[i]=getCardName(cardFile[i]);
         }
         return tmp;
-    }
-
-    public static String[] getWeiShiPeiFileName(){
-        String[] nameList = getCardName(cmdUtil.getTsmclient());
-        List<String> strList = new ArrayList<String>();
-        for (int i =0;i<nameList.length;i++){
-            if (!checkChinese(nameList[i])){
-                strList.add(nameList[i]);
-            }
-        }
-        return strList.toArray(new String[strList.size()]);
     }
 
     public static void save(Context context,String data) {
@@ -108,37 +94,32 @@ public class CardList {
         return result;
     }
 
-    public static void  copyFile(String  oldPath,  String  newPath)  {
-        try  {
-            int  byteread  =  0;
-            File  oldfile  =  new  File(oldPath);
-            if  (oldfile.exists())  {
-                InputStream inStream  =  new FileInputStream(oldPath);
-                FileOutputStream  fs  =  new  FileOutputStream(newPath);
-                byte[]  buffer  =  new  byte[1444];
-                while  (  (byteread  =  inStream.read(buffer))  !=  -1)  {
-                    fs.write(buffer,  0,  byteread);
-                }
-                inStream.close();
-            }
-        } catch  (Exception  e)  {
-            e.printStackTrace();
-
+    public static boolean copyFile(String  oldPath,  String  newPath)  {
+        try (InputStream in = new FileInputStream(oldPath);
+             FileOutputStream out = new FileOutputStream(newPath)) {
+            byte[] buffer = new byte[16384];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 
 
     //json
-    public static void getListFromJson(String jsonData){
+    public static synchronized void getListFromJson(String jsonData){
         try {
             JSONArray jsonArray = new JSONArray(jsonData);
-            CardName = new String[jsonArray.length()];
-            CardFile = new String[jsonArray.length()];
-            for (int i = 0; i < jsonArray.length();i++){
-                JSONObject jsonObject = jsonArray.getJSONObject(i);
-                CardName[i] = jsonObject.getString("CardName");
-                CardFile[i] = jsonObject.getString("CardFile");
+            String[] names = new String[jsonArray.length()];
+            String[] files = new String[jsonArray.length()];
+            for (int i = 0; i < jsonArray.length(); i++) {
+                JSONObject record = jsonArray.getJSONObject(i);
+                names[i] = record.getString("CardName");
+                files[i] = record.getString("CardFile");
             }
+            CardName = names;
+            CardFile = files;
         } catch (JSONException e) {
             e.printStackTrace();
         }
@@ -146,21 +127,12 @@ public class CardList {
 
     //https://blog.csdn.net/weixin_36838630/article/details/79198920
     private static String getJsonData(Context c) {
-        AssetManager assetManager = c.getResources().getAssets();
-        InputStream inputStream = null;
-        BufferedReader br = null;
         StringBuilder a = new StringBuilder();
-        try {
-            inputStream = assetManager.open("card_list.json");
-            br = new BufferedReader(new InputStreamReader(inputStream));
-            String temp;
-            while ((temp = br.readLine()) != null) {
-                temp += "\n";
-                a.append(temp);
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                c.getAssets().open("card_list.json"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) a.append(line).append('\n');
+        } catch (IOException ignored) { }
         return a.toString();
     }
 
@@ -236,7 +208,7 @@ public class CardList {
     }
 
 
-    public static String initLocalCardList(Context context){
+    public static synchronized String initLocalCardList(Context context){
         File file = new File(context.getFilesDir(),"card_list.json");
         String str;
         if(file.exists()){

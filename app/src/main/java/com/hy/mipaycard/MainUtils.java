@@ -8,7 +8,6 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -30,9 +29,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.hy.mipaycard.Utils.CardList;
-import com.hy.mipaycard.Utils.FileMd5;
-import com.hy.mipaycard.Utils.HttpUtil;
-import com.hy.mipaycard.Utils.UnzipFromAssets;
 import com.hy.mipaycard.Utils.cmdUtil;
 
 import java.io.File;
@@ -42,44 +38,44 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.Response;
 
 import static com.hy.mipaycard.Config.fileWork;
-import static com.hy.mipaycard.Config.pay_pic;
-import static com.hy.mipaycard.Utils.cmdUtil.runRootShell;
+import android.app.Activity;
+import com.hy.mipaycard.Utils.CacheAccess;
+import com.hy.mipaycard.Utils.CardCache;
+import com.hy.mipaycard.Utils.CardIO;
 
 public class MainUtils {
 
     public static void getTsm(Context context){
-        if(!isInstallApp(context,"com.miui.tsmclient")||!isInstallApp(context,"com.finshell.wallet")){
+        if(!isInstallApp(context,"com.miui.tsmclient") && !isInstallApp(context,"com.finshell.wallet") && !isInstallApp(context,"com.mipay.wallet")){
             Toast.makeText(context,"您的设备可能不支持本APP",Toast.LENGTH_LONG).show();
         }
     }
 
-    public static void getCard(Context context){
-        String[] cardList = cmdUtil.getTsmclient();
-        String[] cardName = CardList.getCardName(cardList);
-        StringBuilder info = new StringBuilder();
-        String filePath;
-        File file = fileWork(context).getParentFile();
-        if(!file.exists()){
-            file.mkdirs();
-        }
-        List<String> cmdList = new ArrayList<String>();
-        for (int i =0;i<cardList.length;i++){
-            filePath = getFilePath(file,"card"+(i+1));
-            cmdList.add("cp "+pay_pic+"/"+cardList[i]+" "+filePath);
-            info.append("CardFile: ").append(cardList[i]).append("\nCardName: ").append(cardName[i]).append("\nFileName: ").append(filePath.substring(filePath.lastIndexOf("/")+1)).append("\n\n");
-        }
-        String log = runRootShell(cmdList.toArray(new String[cmdList.size()]));
-        CardList.save(context,info.toString());
-        Toast.makeText(context,"已提取，储存在\n"+file.getPath(),Toast.LENGTH_LONG).show();
+    public static void getCard(Activity activity) {
+        CardIO.task(activity, () -> {
+            File dir = fileWork(activity).getParentFile();
+            CardCache.mkdir(dir);
+            CardCache cache = CardIO.cache(activity, CacheAccess.Target.TRANSIT, new cmdUtil());
+            try (CardCache.Scan scan = cache.scan()) {
+                if (scan.images.isEmpty()) throw new CardCache.Problem("没有可提取的有效图片");
+                StringBuilder info = new StringBuilder();
+                int number = 0;
+                for (File image : scan.images) {
+                    File dest = new File(getFilePath(dir, "card" + (++number)));
+                    CardCache.write(dest, CardCache.readFile(image), false);
+                    info.append("CardFile: ").append(image.getName()).append("\nCardName: ")
+                        .append(CardList.getCardName(image.getName())).append("\nFileName: ")
+                        .append(dest.getName()).append("\n\n");
+                }
+                try (FileOutputStream out = new FileOutputStream(new File(dir, "CardInfo.txt"), true)) {
+                    out.write(info.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                return "已提取 " + number + " 张，储存在\n" + dir.getPath();
+            }
+        }, message -> CardIO.message(activity, message), message -> CardIO.message(activity, message));
     }
 
     private static String getFilePath(File filePath, String fileName){
@@ -100,56 +96,8 @@ public class MainUtils {
         }
     }
 
-    public static void copyCard(Context context){
-        /*
-        File miku = new File(context.getFilesDir(),"miku.png");
-        File lty = new File(context.getFilesDir(),"luotianyi.png");
-        String mikuMd5 = "1912841bea156df9208609d05a85f390";
-        String ltyMd5 = "e574821c45805b03cb2b72cb7d2d6024";
-
-        if(!miku.exists() || !lty.exists() || !mikuMd5.equals(FileMd5.md5(miku)) || !ltyMd5.equals(FileMd5.md5(lty))){
-            try{
-                UnzipFromAssets.unZip(context, "assets.zip", context.getFilesDir().getPath(), true);
-            } catch (IOException e){
-                e.printStackTrace();
-            }
-        }*/
-    }
-
-    public static void initOther(final Context context, final SharedPreferences pref){
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                copyCard(context);
-                //TODO
-                final String str = CardList.initLocalCardList(context);
-                HttpUtil.sendOkHttpRequest(Config.getApiLink(false,!pref.getBoolean("ApiStatus",true)), new Callback() {
-                    @Override
-                    public void onFailure(Call call, IOException e) {
-                        e.printStackTrace();
-                        SharedPreferences.Editor editor = pref.edit();
-                        editor.putBoolean("ApiStatus",false);
-                        editor.apply();
-                        initOther(context,pref);
-                    }
-
-                    @Override
-                    public void onResponse(Call call, Response response) throws IOException {
-                        String data = response.body().string();
-                        CardList.getListFromJson(data);
-                        SharedPreferences.Editor editor = pref.edit();
-                        editor.putBoolean("ApiStatus",true);
-                        editor.apply();
-                        int local = CardList.getJsonLine(str);
-                        int netWork = CardList.getJsonLine(data);
-                        if(netWork>local){
-                            CardList.saveJsonData(context, data);
-                        }
-                    }
-                });
-
-            }
-        }).run();
+    public static void initOther(Context context, SharedPreferences pref) {
+        CardIO.background(() -> CardList.initLocalCardList(context.getApplicationContext()));
     }
 
     public static void copyToClipboard(Context context, String text) {
@@ -166,24 +114,17 @@ public class MainUtils {
         textView.setText(R.string.about_text2);
         new AlertDialog.Builder(context)
                 .setTitle("关于")
-                .setMessage(aboutText)
+                .setMessage("MiPayCard KSU Edition 1.3.4-KSU\n原项目作者：gddhy\n\n" + aboutText)
                 .setView(textView)
                 .setPositiveButton("返回",null)
                 .show();
     }
 
     public static boolean isInstallApp(Context context, String packageName) {
-        final PackageManager packageManager = context.getPackageManager();// 获取package manager
-        List<PackageInfo> pinfo = packageManager.getInstalledPackages(0);// 获取所有已安装程序的包信息
-        if (pinfo != null) {
-            for (int i = 0; i < pinfo.size(); i++) {
-                String pn = pinfo.get(i).packageName.toLowerCase(Locale.ENGLISH);
-                if (pn.equals(packageName)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        try {
+            context.getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException missing) { return false; }
     }
 
 

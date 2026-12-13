@@ -1,6 +1,6 @@
 package com.hy.mipaycard.setting;
 
-import static com.hy.mipaycard.MainUtils.getMiWalletVersion;
+import com.hy.mipaycard.Utils.CardIO;
 import static com.hy.mipaycard.MainUtils.toSelfSetting;
 import static com.hy.mipaycard.Utils.DataCleanManager.cleanOnlineCache;
 import static com.hy.mipaycard.Utils.DataCleanManager.cleanOtherCache;
@@ -12,7 +12,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Bundle;
 
 import androidx.appcompat.app.AlertDialog;
@@ -30,7 +29,9 @@ public class SettingsFragment extends BasePreferenceFragment {
         getPreferenceManager().setSharedPreferencesName("set");
         setPreferencesFromResource(R.xml.root_preferences, rootKey);
         new PrefListener("online_type_key");
-        new PrefListener("set_type_key");
+        SharedPreferences prefs = requireContext().getSharedPreferences("set", 0);
+        ListPreference mode = findPreference("set_type_pay_key");
+        mode.setValue(String.valueOf(prefs.getInt("isUseNew", com.hy.mipaycard.Config.defaultSet)));
         new PrefListener("set_type_pay_key");
         findPreference("PreventReplacement").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
@@ -49,11 +50,10 @@ public class SettingsFragment extends BasePreferenceFragment {
             }
         });
 
-        int version = getMiWalletVersion(getContext());
-        if(version<2){
-            findPreference("set_type_key").setVisible(false);
-            findPreference("set_type_pay_key").setVisible(true);
-        }
+        findPreference("CardDiagnostics").setOnPreferenceClickListener(preference -> {
+            com.hy.mipaycard.Utils.CardDiagnostics.show(requireActivity());
+            return true;
+        });
 
         findPreference("shortcuts_mipay").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
@@ -74,7 +74,7 @@ public class SettingsFragment extends BasePreferenceFragment {
             public boolean onPreferenceClick(Preference preference) {
                 new AlertDialog.Builder(getContext())
                         .setTitle("说明")
-                        .setMessage((version<2?".修改小米钱包卡面为实验性功能（仅支持小米钱包1.0），请仔细对着图片按需修改\n":"")+".卡面修改界面长按对应条目可恢复默认卡面\n.用户自行修改造成的设备问题与软件开发者无关")
+                        .setMessage("小米钱包使用原版图片缓存路径。新版钱包可能没有该目录。\n" +".卡面修改界面长按对应条目可恢复默认卡面\n.用户自行修改造成的设备问题与软件开发者无关")
                         .setPositiveButton("知道了", null)
                         .show();
                 return true;
@@ -83,8 +83,8 @@ public class SettingsFragment extends BasePreferenceFragment {
 
         Preference cacheOnline = findPreference("cacheOnline");
         Preference cacheOther = findPreference("cacheOther");
-        cacheOnline.setSummary("已使用："+getOnlineCacheSize(getContext()));
-        cacheOther.setSummary("已使用："+getExternalCacheSize(getContext()));
+        updateCacheSummary(cacheOnline, true, false);
+        updateCacheSummary(cacheOther, false, false);
         cacheOnline.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference preference) {
@@ -94,8 +94,7 @@ public class SettingsFragment extends BasePreferenceFragment {
                         .setPositiveButton("清理", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialogInterface, int i) {
-                                cleanOnlineCache(getContext());
-                                cacheOnline.setSummary("已使用："+getOnlineCacheSize(getContext()));
+                                updateCacheSummary(cacheOnline, true, true);
                             }
                         })
                         .setNegativeButton("取消",null)
@@ -112,8 +111,7 @@ public class SettingsFragment extends BasePreferenceFragment {
                         .setPositiveButton("清理", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialogInterface, int i) {
-                                cleanOtherCache(getContext());
-                                cacheOther.setSummary("已使用："+getExternalCacheSize(getContext()));
+                                updateCacheSummary(cacheOther, false, true);
                             }
                         })
                         .setNegativeButton("取消",null)
@@ -143,9 +141,17 @@ public class SettingsFragment extends BasePreferenceFragment {
             }
         });
 
-        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.R){
-            findPreference("tips11").setVisible(true);
-        }
+
+    }
+
+    private void updateCacheSummary(Preference preference, boolean online, boolean clean) {
+        Context app = requireContext().getApplicationContext();
+        CardIO.task(requireActivity(), () -> {
+            if (clean) {
+                if (online) cleanOnlineCache(app); else cleanOtherCache(app);
+            }
+            return online ? getOnlineCacheSize(app) : getExternalCacheSize(app);
+        }, size -> preference.setSummary("已使用 " + size), preference::setSummary);
     }
 
     public class PrefListener implements Preference.OnPreferenceChangeListener {

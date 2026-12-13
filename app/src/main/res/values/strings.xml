@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MiPay卡面工具</string>
+    <string name="app_name">MiPayCard KSU Edition</string>
     <string name="shortcut_default">恢复默认</string>
     <string name="shortcut_mi_pay">打开MiPay</string>
     <string name="shortcut_prevent">阻止替换</string>
