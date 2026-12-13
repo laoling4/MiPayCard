@@ -21,6 +21,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.RequestBuilder;
+import com.bumptech.glide.request.RequestOptions;
+import com.bumptech.glide.signature.ObjectKey;
+import android.graphics.drawable.Drawable;
 import com.hy.mipaycard.SetCard.SetCardActivity;
 import com.hy.mipaycard.SetCard.set_card_img_title.SetCardImgActivity;
 
@@ -67,7 +71,9 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
                 if (position == RecyclerView.NO_POSITION) return true;
                 final Card card = mCardList.get(position);
                 final String[] list;
-                if(card.isFile()){
+                if (card.isBundled()) {
+                    list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角"};
+                } else if(card.isFile()){
                     list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","重命名","删除"};
                 } else {
                     list = new String[]{"设为卡面","设为卡面并添加水印","裁切圆角","删除"};
@@ -77,7 +83,7 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
                         .setItems(list, new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialogInterface, int i) {
-                                if(i==list.length-1){
+                                if(!card.isBundled() && i==list.length-1){
                                     i=-1;
                                 }
                                 switch (i){
@@ -200,10 +206,13 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
     public void onBindViewHolder(ViewHolder holder, int position) {
         Card card = mCardList.get(position);
         holder.cardName.setText(card.getName());
-        if(card.isFile())
-            Glide.with(mContext).load(card.getImageFile()).into(holder.cardImage);
-        else
-            Glide.with(mContext).load(card.getUri()).into(holder.cardImage);
+        showPreview(card, holder.cardImage);
+    }
+
+    private void showPreview(Card card, ImageView view) {
+        RequestBuilder<Drawable> load = Glide.with(mContext).load(card.preview());
+        if (card.revision != null) load = load.apply(RequestOptions.signatureOf(new ObjectKey(card.revision)));
+        load.into(view);
     }
 
     @Override
@@ -212,7 +221,9 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
     }
 
     private void withImage(Card card, CardIO.Done<File> done) {
-        if (card.isFile()) done.accept(card.getImageFile());
+        if (card.isBundled()) {
+            CardIO.task(mContext, () -> card.bundledSource(mContext), done, message -> CardIO.message(mContext, message));
+        } else if (card.isFile()) done.accept(card.getImageFile());
         else MainActivity.importSelection(mContext, card.getUri(), done);
     }
 
@@ -256,10 +267,7 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.ViewHolder>{
         View view = LayoutInflater.from(mContext).inflate(R.layout.dialog_add,null);
         ImageView imageView = (ImageView)view.findViewById(R.id.dialog_bmp);
         EditText editText = (EditText)view.findViewById(R.id.dialog_edit);
-        if(card.isFile())
-            Glide.with(mContext).load(card.getImageFile()).into(imageView);
-        else
-            Glide.with(mContext).load(card.getUri()).into(imageView);
+        showPreview(card, imageView);
         CheckBox checkBox = (CheckBox) view.findViewById(R.id.dialog_checkbox);
         checkBox.setVisibility(View.GONE);
         CheckBox checkBox2 = (CheckBox) view.findViewById(R.id.dialog_checkbox_logo);

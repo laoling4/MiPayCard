@@ -16,7 +16,6 @@ import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.documentfile.provider.DocumentFile;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import androidx.appcompat.app.AlertDialog;
@@ -27,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.appcompat.widget.Toolbar;
 
 import android.view.KeyEvent;
+import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -35,11 +35,11 @@ import android.widget.Toast;
 
 import com.github.clans.fab.FloatingActionButton;
 import com.github.clans.fab.FloatingActionMenu;
-import com.hy.mipaycard.SetCard.set_card_img_title.SetCardImgActivity;
 import com.hy.mipaycard.online_card.EmailOnlineActivity;
 import com.hy.mipaycard.online_card.OnlineCardActivity;
 import com.hy.mipaycard.setting.SettingsActivity;
 import com.hy.mipaycard.shortcuts.LauncherShortcut;
+import com.hy.mipaycard.Utils.CardIO;
 
 import java.io.File;
 import java.io.FileDescriptor;
@@ -49,8 +49,6 @@ import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
 
-import static com.hy.mipaycard.Config.defaultSet;
-import static com.hy.mipaycard.Config.fileWork;
 import static com.hy.mipaycard.EmailActivity.joinQQGroup;
 import static com.hy.mipaycard.MainUtils.getCard;
 import static com.hy.mipaycard.MainUtils.getTsm;
@@ -60,7 +58,7 @@ import static com.hy.mipaycard.WebBrowserActivity.openBrowser;
 import static com.hy.mipaycard.shortcuts.OpenMiPayActivity.openMiPay;
 
 public class MainActivity extends AppCompatActivity {
-    private List<Card> cardList = new ArrayList<>();
+    private final List<Card> cardList = new ArrayList<>(Card.bundled());
     private CardAdapter adapter;
     private FloatingActionMenu fab_menu;
     private SharedPreferences pref;
@@ -82,7 +80,6 @@ public class MainActivity extends AppCompatActivity {
         initOther(MainActivity.this,pref);
         fab_menu = (FloatingActionMenu) findViewById(R.id.fab_menu);
         fab_menu.setClosedOnTouchOutside(true);        //点空白处关闭菜单
-        initCardList();
         RecyclerView recyclerView = (RecyclerView) findViewById(R.id.recycler_view);
         GridLayoutManager layoutManager = new GridLayoutManager(this, 2);
         recyclerView.setLayoutManager(layoutManager);
@@ -149,22 +146,12 @@ public class MainActivity extends AppCompatActivity {
 
         swipeRefresh = (SwipeRefreshLayout) findViewById(R.id.swipe_refresh);
         swipeRefresh.setColorSchemeResources(R.color.colorLty);
-        swipeRefresh.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
-            @Override
-            public void onRefresh() {
-                refreshCards();
-            }
-        });
+        swipeRefresh.setOnRefreshListener(this::initCardList);
         getTsm(MainActivity.this);
-
-        /*注册广播*/
         localBroadcast = new LocalBroadcast();
-        IntentFilter intentFilter = new IntentFilter();
-        intentFilter.addAction(Config.localAction);
-        LocalBroadcastManager.getInstance(MainActivity.this).registerReceiver(localBroadcast, intentFilter);
-        //参照 https://blog.csdn.net/look_Future/article/details/79672760
-
-
+        if (!canReadMaterialDirectory()) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 3);
+        }
     }
 
     private class LocalBroadcast extends BroadcastReceiver {
@@ -175,9 +162,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        LocalBroadcastManager.getInstance(MainActivity.this).unregisterReceiver(localBroadcast);//解除注册广播
+    protected void onStart() {
+        super.onStart();
+        LocalBroadcastManager.getInstance(this).registerReceiver(localBroadcast, new IntentFilter(Config.localAction));
+        initCardList();
+    }
+
+    @Override
+    protected void onStop() {
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(localBroadcast);
+        super.onStop();
     }
 
     public void onChoosePicClick(View view) {
@@ -193,35 +187,24 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void initCardList() {
-        boolean allowed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || ContextCompat.checkSelfPermission(this,
+    private boolean canReadMaterialDirectory() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || ContextCompat.checkSelfPermission(this,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-        if (!allowed) ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 3);
-        com.hy.mipaycard.Utils.CardIO.task(this, () -> {
-            List<Card> result = new ArrayList<>();
-            if (allowed) {
-                File dir = fileWork(this);
-                com.hy.mipaycard.Utils.CardCache.mkdir(dir);
-                File[] files = dir.listFiles();
-                if (files != null) for (File f : files) {
-                    if (f.isFile() && CardListProvider.getTypeForName(f.getName()).startsWith("image/"))
-                        result.add(new Card(f));
-                }
-            }
-            String saved = getSharedPreferences("data", MODE_PRIVATE).getString("uri", "");
-            if (!saved.isEmpty() && Build.VERSION.SDK_INT >= 21) {
-                DocumentFile tree = DocumentFile.fromTreeUri(this, Uri.parse(saved));
-                if (tree != null && tree.canRead()) for (DocumentFile file : tree.listFiles()) {
-                    String type = file.getType();
-                    if (file.isFile() && type != null && type.startsWith("image/")) result.add(new Card(file));
-                }
-            }
-            return result;
-        }, items -> {
+    }
+
+    private void initCardList() {
+        boolean allowed = canReadMaterialDirectory();
+        CardIO.task(this, () -> HomeGallery.load(getApplicationContext(), allowed), gallery -> {
             cardList.clear();
-            cardList.addAll(items);
+            cardList.addAll(Card.bundled());
+            cardList.addAll(gallery.cards);
             adapter.notifyDataSetChanged();
-        }, text -> com.hy.mipaycard.Utils.CardIO.message(this, text));
+            swipeRefresh.setRefreshing(false);
+            if (!gallery.notices.isEmpty()) CardIO.message(this, TextUtils.join("\n", gallery.notices));
+        }, message -> {
+            swipeRefresh.setRefreshing(false);
+            CardIO.message(this, message);
+        });
     }
 
     private void  openAlbum(){
@@ -280,18 +263,17 @@ public class MainActivity extends AppCompatActivity {
                     break;
                 case REQUEST_CODE_OPEN_DIRECTORY:
 
-                    Uri uriTree = data.getData();
+                    Uri uriTree = data == null ? null : data.getData();
+                    if (uriTree == null) break;
                     try {
-                        SharedPreferences sharedPreferences = getSharedPreferences("data", Context.MODE_PRIVATE);
-                        SharedPreferences.Editor editor = sharedPreferences.edit();
-                        editor.putString("uri", uriTree.toString());
-                        editor.apply();
                         final int takeFlags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        if ((takeFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
+                            throw new SecurityException();
                         getContentResolver().takePersistableUriPermission(uriTree, takeFlags);
+                        getSharedPreferences("data", MODE_PRIVATE).edit().putString("uri", uriTree.toString()).apply();
                         LocalBroadcastManager.getInstance(MainActivity.this).sendBroadcast(new Intent(Config.localAction));
-                    } catch (Exception e){
-                        e.printStackTrace();
-                        Toast.makeText(this,"当前设备不支持",Toast.LENGTH_LONG).show();
+                    } catch (SecurityException | IllegalArgumentException e){
+                        CardIO.message(this, "未取得所选目录的读取授权");
                     }
                     //updateDatas(uriTree);
                     break;
@@ -306,38 +288,14 @@ public class MainActivity extends AppCompatActivity {
 
     private void newSetCard(Intent data){
         if (data == null) return;
-        importSelection(this, data.getData(), file -> {
-            boolean header = pref.getInt("isUseNew", defaultSet) == 2;
-            Intent next = new Intent(this, header ? SetCardImgActivity.class : BitmapCropActivity.class);
-            next.putExtra(header ? Config.file_Path : Config.open_Crop, file.getPath());
-            startActivity(next);
-        });
+        importSelection(this, data.getData(), file -> startActivity(new Intent(this, BitmapCropActivity.class)
+                .putExtra(Config.open_Crop, file.getPath())));
     }
 
     public static void importSelection(android.app.Activity activity, Uri uri,
                                        com.hy.mipaycard.Utils.CardIO.Done<File> done) {
         com.hy.mipaycard.Utils.CardIO.task(activity, () -> com.hy.mipaycard.Utils.CardIO.importImage(activity, uri),
                 done, message -> com.hy.mipaycard.Utils.CardIO.message(activity, message));
-    }
-
-    private void refreshCards() {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Thread.sleep(600);
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                }
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        LocalBroadcastManager.getInstance(MainActivity.this).sendBroadcast(new Intent(Config.localAction));//发送本地广播
-                        swipeRefresh.setRefreshing(false);
-                    }
-                });
-            }
-        }).start();
     }
 
     @Override

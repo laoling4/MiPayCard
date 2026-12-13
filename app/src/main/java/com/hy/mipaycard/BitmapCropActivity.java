@@ -54,11 +54,18 @@ public class BitmapCropActivity extends AppCompatActivity {
         logo.setChecked(pref.getBoolean("isAuto", false));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("已选择图片").setView(view)
                 .setPositiveButton("直接应用", null).setNegativeButton("裁剪", null)
-                .setNeutralButton("返回", (d, w) -> {
-                    remember(store, logo);
-                    complete(source, false);
-                }).setOnCancelListener(d -> finish()).create();
+                .setNeutralButton("返回", null).setOnCancelListener(d -> finish()).create();
         dialog.show();
+        android.widget.Button back = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        back.setText(store.isChecked() ? "仅保存" : "返回");
+        store.setOnCheckedChangeListener((button, checked) -> back.setText(checked ? "仅保存" : "返回"));
+        back.setOnClickListener(v -> {
+            if (store.isChecked() && !name(name)) return;
+            remember(store, logo);
+            dialog.dismiss();
+            if (save) complete(source, false);
+            else finish();
+        });
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (!name(name)) return;
             remember(store, logo);
@@ -133,12 +140,21 @@ public class BitmapCropActivity extends AppCompatActivity {
                 File dir = Config.fileWork(this);
                 CardCache.mkdir(dir);
                 File dest = new File(dir, saveName);
-                CardCache.write(dest, CardCache.readFile(file), false);
+                File staged = File.createTempFile(".mipaycard-save-", ".tmp", dir);
+                try {
+                    CardCache.write(staged, CardCache.readFile(file), true);
+                    if (!staged.renameTo(dest)) throw new CardCache.Problem("图片未能保存到列表");
+                } finally {
+                    if (staged.exists()) staged.delete();
+                }
                 MainActivity.ref_media(this, dest);
             }
             return file.getPath();
         }, path -> {
-            if (save) LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(Config.localAction));
+            if (save) {
+                LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(Config.localAction));
+                if (!apply) CardIO.message(this, "已保存到首页");
+            }
             if (apply) startActivity(new Intent(this, SetCardActivity.class).putExtra(Config.file_Path, path)
                     .putExtra(Config.is_Auto, auto));
             finish();
