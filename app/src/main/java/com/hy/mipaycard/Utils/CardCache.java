@@ -350,6 +350,10 @@ public final class CardCache {
     static Integer code(Exception e) {
         return e instanceof cmdUtil.Failure ? ((cmdUtil.Failure)e).exitCode : null;
     }
+    public static String detail(Exception e) {
+        Integer code = code(e);
+        return describe(e) + "（退出码 " + (code == null ? "无" : code) + "）";
+    }
     public static String describe(Exception e) {
         if (e instanceof cmdUtil.Failure || e instanceof Problem) return e.getMessage();
         return "应用文件读写失败，请检查可用空间及图片访问权限";

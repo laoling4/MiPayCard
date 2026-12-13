@@ -1,8 +1,25 @@
-# MiPayCard KSU Edition 1.3.4-KSU
+# MiPayCard KSU Edition 1.3.5-KSU
 
-包名 `com.hy.mipaycard`，versionCode 61。原项目作者 gddhy，原应用名「MiPay 卡面工具」。本版使用独立构建证书。原始说明、项目资源、代码内署名、应用内用户协议和隐私政策入口均随源码保留。[上游仓库](https://github.com/gddhy/MiPayCard)
+包名 `com.hy.mipaycard`，versionCode 62。原项目作者 gddhy，原应用名「MiPay 卡面工具」。本版与已交付的 1.3.4-KSU 使用同一独立构建证书。原始说明、项目资源、代码内署名、应用内用户协议和隐私政策入口均随源码保留。[上游仓库](https://github.com/gddhy/MiPayCard)
 
-## 安装与第一次诊断
+## 从 1.3.4-KSU 升级
+
+直接打开本版 APK 选择「更新」，或使用下方命令覆盖安装。这样可以保留首次原图备份、未完成操作的恢复记录及设置。升级后进入「设置 → 卡面诊断」，先看「小米智能卡」下哪一行显示「可枚举，已选用」，再看「候选、复制读取、有效图片」的数量。钱包有独立结果。缓存中的 journal、空文件和无效图片不计入有效图片。
+
+```sh
+adb install -r MiPayCard-1.3.5-KSU.apk
+```
+
+### 此次退出码 41 的修复
+
+1.3.4-KSU 的真机诊断显示，普通 `/system/bin/su -c 'id -u'` 返回 0，两款小米应用均能取得版本，目录检查先于图片复制失败。1.3.4 只在普通 SU 的挂载视图下逐级检查固定的 `/data/data` 路径。Shell 的 `test -e` 遇到缺失项或查找被拒时都可能为假，旧版把这个结果一律报告为「目录不存在」。报告缺少失败的路径层级，也没有另一个挂载视图的对照。
+
+- 1.3.5 优先采用系统为目标包报告的当前用户凭据加密数据路径。内置存储使用 `/data/user/<当前用户>/<包名>`，机主用户还可使用原来的 `/data/data/<包名>`。系统若明确报告迁移到可采纳存储的同用户安装卷，则只检查该卷。所有路径使用原有的 `cache/image_manager_disk_cache` 及 `*.0` 规则。
+- 正常的 SU 视图可枚举时就使用它。小米目标在普通视图下的候选路径均不可见或不可访问时，工具用同一个 SU 可执行文件验证 `su -M -c 'id -u'`，成功取得 UID 0 后再只读探测。两种挂载视图下可见的目录是否相同取决于设备配置。诊断比较当前进程与 init 的挂载命名空间标识，读取受限时会显示「挂载视图标识不可读」。[KernelSU 选项实现](https://github.com/tiann/KernelSU/blob/0c0fdb960178fa12d80d6cbcfdcb6ad8be6a865d/userspace/ksud/src/su.rs#L338-L341)
+- 每次探测显示模式、完整候选路径、出错的路径层级和退出码。41 表示该视图查找该层级得到「无此项」，40 表示目录存在但无法读取，42 表示拒绝或无法进入路径，49 表示系统未提供足以判断的结果。升级前保留的最近错误单独标注。
+- 选定路径和 SU 模式后，枚举、读取、备份、替换和恢复会在同一次操作中固定使用它们。每条后续命令先核对目录的设备号与 inode。目录被换掉时以 46 结束，写入不会改投其他位置。可读的空目录直接报告零张图片。
+
+## 从原作者版本安装及日常使用
 
 1. 先把需要保留的自定义素材复制到自己管理的目录。Android 卸载会清除工具私有数据和应用专属外部目录。若曾用旧版把智能卡缓存目录设成只读，可先用旧版的「阻止替换 → 恢复默认」还原当时设置的目录权限。
 2. 已装原作者签名版本时，先卸载**卡面工具**。智能卡和小米钱包可继续保留。安装本次提供的 APK。Android 设置中允许所用文件管理器安装应用，或使用下方的 ADB 命令。
@@ -13,10 +30,10 @@
 7. 保留工具的应用数据即可保留备份。首次替换前已被其他工具修改的图片，其首次备份就是当时的内容。对从未由本工具备份的旧版卡面，可在单张恢复时确认移除该图片缓存，然后打开目标应用让它重新获取。重新获取取决于目标应用。
 
 ```sh
-adb install MiPayCard-1.3.4-KSU.apk
+adb install MiPayCard-1.3.5-KSU.apk
 ```
 
-同包名的签名冲突通常显示 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。后续升级需要用同一构建证书签名。本次构建证书的 SHA-256 为 `8084e71a0f1676ee5cd956532e99d5b45f027f1815e90347fb94b1de1d529cd4`。发行文件和源码压缩包另附 SHA-256 校验清单。
+同包名的签名冲突通常显示 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。本次构建证书的 SHA-256 为 `8084e71a0f1676ee5cd956532e99d5b45f027f1815e90347fb94b1de1d529cd4`。发行文件和源码压缩包另附 SHA-256 校验清单。
 
 ## 原版故障定位
 
@@ -27,9 +44,9 @@ adb install MiPayCard-1.3.4-KSU.apk
 | `SetCardNewActivity` 让 Root 把文件复制到外部应用目录，Android 11 及以后再递归 `chown`。复制命令的结果被丢弃，UI 只查看本地预览目录 | 授权、列目录、外部存储可见性、复制和预览读取中的多种故障都会落到同一条「设备不支持」提示 |
 | 首页要求同时检测到小米智能卡和一加钱包才能避免兼容性提示 | 小米设备也会收到不准确的提示 |
 
-上述故障链可从源码确认。定位实际失败步骤还需真机诊断结果。应用使用原路径 `/data/data/com.miui.tsmclient/cache/image_manager_disk_cache`、原钱包路径及原有 `.0` 图片命名规则。
+这些行为可从上游源码确认。1.3.4-KSU 的真机诊断表明故障出现在目标路径检查阶段。1.3.5-KSU 新增逐级检查，便于确认可用的缓存路径和 SU 模式。
 
-## 更新日志
+## 1.3.4-KSU 起的其他改动
 
 - **Root 执行**。使用原生 Java `ProcessBuilder(su, "-c", command)`，先以退出码和 `id -u` 的精确数值验证 UID 0。优先尝试 `/system/bin/su`，兼容 PATH 中的 SU 及旧设备的 `/system/xbin/su`。标准输出按二进制读取，错误流和退出码独立保存。并发处理三个管道，单次命令超时 20 秒，超时、启动失败、授权失败和文件操作失败分开显示。
 - **读取与预览**。仅枚举指定缓存目录第一层的普通 `*.0` 文件。通过 NUL 分隔记录处理空格、引号、中文和换行。打开后核对实际位置、文件类型、链接数与大小，再进行 Android 图片边界检查及采样解码。每张图片最多 16 MiB，最大 6400 万像素。空文件、无效图片和读取失败分别计数。
@@ -38,7 +55,7 @@ adb install MiPayCard-1.3.4-KSU.apk
 - **权限**。「阻止替换」现在控制本次选中图片的写权限，以前的整个目录锁定改为图片级保护。恢复备份时还原原图片权限。暂存文件需要时继承原图片属主与安全标签，提交前校验原图片的权限与安全标签。
 - **原有入口**。保留默认文字列表、预览列表、带图标题界面、小米钱包及一加适配、自定义图片、裁剪、名称表、中文同名关联及水印。水印绘制在用户选中的素材上。小米钱包仍按原有实验性图片路径处理，是否存在取决于钱包版本。
 - **按需运行**。卡面操作排入串行工作线程，空闲后线程退出。诊断通过只读接口检查目标目录。使用随包的原有卡面名称表，移除启动时反复尝试下载名称表的请求。保留上游已有的手动链接和系统磁贴入口。此版本无需安装任何 Root 模块。
-- **版本依据**。上游 `1.3.3 / 60` 对应提交 `d6d094c85c5901cb07530b213f1644e555ad044b`。发布源码基于上游 `aa6384dc948490ebb3326f23805354aa8c8e157e`，其中已含一加适配及更新的名称表，且上游已停用首页在线卡面等入口。该提交仍名为 `1.3.3`，versionCode 已为 61。本版按任务建议使用 61，并采用 code 60 原有的 targetSdk 30。[code 60 源码](https://github.com/gddhy/MiPayCard/tree/d6d094c85c5901cb07530b213f1644e555ad044b) · [改造基线](https://github.com/gddhy/MiPayCard/tree/aa6384dc948490ebb3326f23805354aa8c8e157e)
+- **版本依据**。上游 `1.3.3 / 60` 对应提交 `d6d094c85c5901cb07530b213f1644e555ad044b`。源码基于上游 `aa6384dc948490ebb3326f23805354aa8c8e157e`，含一加适配及更新的名称表，上游已停用首页在线卡面等入口。该提交仍名为 `1.3.3`，versionCode 已为 61。1.3.4-KSU 采用 61，1.3.5-KSU 采用 62，均使用 code 60 的 targetSdk 30。[code 60 源码](https://github.com/gddhy/MiPayCard/tree/d6d094c85c5901cb07530b213f1644e555ad044b) · [改造基线](https://github.com/gddhy/MiPayCard/tree/aa6384dc948490ebb3326f23805354aa8c8e157e)
 
 ## 编译与签名
 
@@ -61,15 +78,15 @@ keytool -genkeypair -storetype PKCS12 -keystore mipaycard-local.p12 \
 BT="$ANDROID_HOME/build-tools/30.0.3"
 "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk mipaycard-aligned.apk
 "$BT/apksigner" sign --ks mipaycard-local.p12 --ks-key-alias mipaycard-ksu \
-  --v4-signing-enabled false --out MiPayCard-1.3.4-KSU.apk mipaycard-aligned.apk
-"$BT/apksigner" verify --verbose --print-certs MiPayCard-1.3.4-KSU.apk
-"$BT/zipalign" -c 4 MiPayCard-1.3.4-KSU.apk
-sha256sum MiPayCard-1.3.4-KSU.apk
+  --v4-signing-enabled false --out MiPayCard-1.3.5-KSU.apk mipaycard-aligned.apk
+"$BT/apksigner" verify --verbose --print-certs MiPayCard-1.3.5-KSU.apk
+"$BT/zipalign" -c 4 MiPayCard-1.3.5-KSU.apk
+sha256sum MiPayCard-1.3.5-KSU.apk
 ```
 
 ## 测试与真机验收
 
-测试记录和真机清单见 [KSU-Tests.md](KSU-Tests.md)。[CHANGED-FILES.txt](CHANGED-FILES.txt) 按上述上游基线列出每个新增、修改和删除的文件。
+测试记录和真机清单见 [KSU-Tests.md](KSU-Tests.md)。[CHANGED-FILES.txt](CHANGED-FILES.txt) 分别列出相对 1.3.4-KSU 交付源码的增量和相对上游基线的完整改动。
 
 ## 署名及许可证
 

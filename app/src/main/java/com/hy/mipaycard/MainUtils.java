@@ -114,7 +114,7 @@ public class MainUtils {
         textView.setText(R.string.about_text2);
         new AlertDialog.Builder(context)
                 .setTitle("关于")
-                .setMessage("MiPayCard KSU Edition 1.3.4-KSU\n原项目作者：gddhy\n\n" + aboutText)
+                .setMessage("MiPayCard KSU Edition " + BuildConfig.VERSION_NAME + "\n原项目作者：gddhy\n\n" + aboutText)
                 .setView(textView)
                 .setPositiveButton("返回",null)
                 .show();

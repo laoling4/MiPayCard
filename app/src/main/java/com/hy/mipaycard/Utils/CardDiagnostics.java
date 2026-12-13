@@ -2,9 +2,11 @@ package com.hy.mipaycard.Utils;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.appcompat.app.AlertDialog;
+import com.hy.mipaycard.BuildConfig;
 import com.hy.mipaycard.MainUtils;
 import java.io.IOException;
 
@@ -18,9 +20,13 @@ public final class CardDiagnostics {
     }
 
     static String report(Context c) {
-        StringBuilder out = new StringBuilder("MiPayCard KSU Edition 1.3.4-KSU\nAndroid ")
-                .append(Build.VERSION.RELEASE).append(" / API ").append(Build.VERSION.SDK_INT);
-        cmdUtil shell = new cmdUtil();
+        return report(c, new cmdUtil());
+    }
+
+    static String report(Context c, cmdUtil shell) {
+        StringBuilder out = new StringBuilder("MiPayCard KSU Edition ").append(BuildConfig.VERSION_NAME)
+                .append("\nAndroid ").append(Build.VERSION.RELEASE).append(" / API ").append(Build.VERSION.SDK_INT)
+                .append("\nAndroid 用户 ").append(CacheLocation.currentUser());
         boolean granted = false;
         try {
             String path = shell.authorize();
@@ -32,29 +38,33 @@ public final class CardDiagnostics {
         }
         for (CacheAccess.Target target : CacheAccess.Target.values()) {
             if (target == CacheAccess.Target.ONEPLUS && CardIO.target(c) != target) continue;
-            out.append("\n\n").append(target.title).append(" ").append(version(c, target.pkg))
-                    .append("\n").append(target.anchor).append('/').append(target.directory);
+            out.append("\n\n").append(target.title).append(" ").append(version(c, target.pkg));
             if (!granted) {
-                out.append("\n目录存在及访问、有效数、图片复制读取：未检查");
+                out.append("\n").append(CacheLocation.forTarget(c, target).get(0).path())
+                    .append("\n目录存在及访问、有效数、图片复制读取：未检查");
                 continue;
             }
-            try (CardCache.Scan scan = CardIO.cache(c, target, shell).inspect()) {
-                out.append("\n目录存在，可枚举\n").append(scan.summary());
-                if (scan.lastFailure != null) out.append("\n").append(CardIO.detail(scan.lastFailure));
+            CardCache cache = null;
+            try {
+                cache = CardIO.cache(c, target, shell);
+                try (CardCache.Scan scan = cache.inspect()) {
+                    out.append(cache.access.report()).append("\n").append(scan.summary());
+                    if (scan.lastFailure != null) out.append("\n").append(CardCache.detail(scan.lastFailure));
+                }
             } catch (IOException e) {
-                Integer code = CardCache.code(e);
-                if (Integer.valueOf(41).equals(code)) out.append("\n目录不存在");
-                else if (Integer.valueOf(40).equals(code)) out.append("\n目录存在，无法访问");
-                else out.append("\n目录状态未能完整检查");
-                out.append("\n").append(CardIO.detail(e)).append("\n有效数、图片复制读取：未完成");
+                if (cache != null) out.append(cache.access.report());
+                out.append("\n本次检查：").append(CardCache.detail(e)).append("\n有效数、图片复制读取：未完成");
             }
         }
-        return out.append("\n\n最近一次操作失败：")
-                .append(c.getSharedPreferences("card-diagnostic", 0).getString("failure", "暂无")).toString();
+        SharedPreferences prefs = c.getSharedPreferences("card-diagnostic", 0);
+        String failure = prefs.getString("failure", null);
+        if (failure == null) return out.append("\n\n最近一次操作失败：暂无").toString();
+        return out.append("\n\n最近一次操作失败（").append(prefs.getString("failureVersion", "升级前记录"))
+                .append("）：").append(failure).toString();
     }
 
     private static String version(Context c, String pkg) {
         try { return c.getPackageManager().getPackageInfo(pkg, 0).versionName; }
-        catch (PackageManager.NameNotFoundException e) { return "未安装或不可见"; }
+        catch (PackageManager.NameNotFoundException | SecurityException e) { return "未安装或不可见"; }
     }
 }

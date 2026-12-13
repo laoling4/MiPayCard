@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.widget.Toast;
 
+import com.hy.mipaycard.BuildConfig;
 import com.hy.mipaycard.Config;
 import com.hy.mipaycard.MainUtils;
 import com.hy.mipaycard.R;
@@ -55,13 +56,10 @@ public final class CardIO {
             }
         });
     }
-    public static String detail(Exception e) {
-        Integer code = CardCache.code(e);
-        return CardCache.describe(e) + "（退出码 " + (code == null ? "无" : code) + "）";
-    }
     public static String record(Context c, Exception e) {
-        String message = detail(e);
-        c.getSharedPreferences("card-diagnostic", 0).edit().putString("failure", message).apply();
+        String message = CardCache.detail(e);
+        c.getSharedPreferences("card-diagnostic", 0).edit().putString("failure", message)
+                .putString("failureVersion", BuildConfig.VERSION_NAME).apply();
         return message;
     }
     public static void message(Activity a, String text) {
@@ -78,7 +76,8 @@ public final class CardIO {
             cleaned = true;
         }
         CardList.initLocalCardList(c);
-        return new CardCache(new CacheAccess(shell, target), CardIO::isImage,
+        CacheAccess access = new CacheAccess(shell, CacheLocation.forTarget(c, target), target != CacheAccess.Target.ONEPLUS);
+        return new CardCache(access, CardIO::isImage,
                 new File(new File(c.getFilesDir(), "card-backups"), target.name()), previews);
     }
 

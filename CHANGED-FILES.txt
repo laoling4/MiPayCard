@@ -1,7 +1,29 @@
-MiPayCard KSU Edition 1.3.4-KSU / 61
+MiPayCard KSU Edition 1.3.5-KSU / 62
+M 修改，A 新增，D 删除。
+
+一、相对 1.3.4-KSU / 61 交付源码的变化（16 个文件）
+对照源码 ZIP 的 SHA-256 为 e2003312f1a836ce9a6514a99d7f5676942af71101e0661bd185580a0cb964c4
+
+M	CHANGED-FILES.txt
+M	KSU-Edition.md
+M	KSU-Tests.md
+M	app/build.gradle
+M	app/src/main/java/com/hy/mipaycard/MainUtils.java
+M	app/src/main/java/com/hy/mipaycard/SetCard/set_card/SetCardNewActivity.java
+M	app/src/main/java/com/hy/mipaycard/Utils/CacheAccess.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CacheLocation.java
+M	app/src/main/java/com/hy/mipaycard/Utils/CardCache.java
+M	app/src/main/java/com/hy/mipaycard/Utils/CardDiagnostics.java
+M	app/src/main/java/com/hy/mipaycard/Utils/CardIO.java
+M	app/src/main/java/com/hy/mipaycard/Utils/cmdUtil.java
+M	app/src/main/resources/com/hy/mipaycard/Utils/cache.sh
+M	app/src/test/java/com/hy/mipaycard/Utils/Android12StorageTest.java
+A	app/src/test/java/com/hy/mipaycard/Utils/CacheRouteTest.java
+M	tools/test-android-cache.py
+
+二、相对上游基线的累计变化（49 个文件）
 上游基线 aa6384dc948490ebb3326f23805354aa8c8e157e
-对照版本 1.3.3 / 60：d6d094c85c5901cb07530b213f1644e555ad044b
-M 修改，A 新增，D 删除。共 47 个文件。
+原始 1.3.3 / 60 对照提交 d6d094c85c5901cb07530b213f1644e555ad044b
 
 A	CHANGED-FILES.txt
 A	KSU-Edition.md
@@ -28,6 +50,7 @@ M	app/src/main/java/com/hy/mipaycard/SetCard/set_card_img_title/SetCardImgActivi
 M	app/src/main/java/com/hy/mipaycard/ShareActivity.java
 M	app/src/main/java/com/hy/mipaycard/TestActivity.java
 A	app/src/main/java/com/hy/mipaycard/Utils/CacheAccess.java
+A	app/src/main/java/com/hy/mipaycard/Utils/CacheLocation.java
 A	app/src/main/java/com/hy/mipaycard/Utils/CardCache.java
 A	app/src/main/java/com/hy/mipaycard/Utils/CardDiagnostics.java
 A	app/src/main/java/com/hy/mipaycard/Utils/CardIO.java
@@ -42,6 +65,7 @@ M	app/src/main/res/xml/file_paths.xml
 M	app/src/main/res/xml/root_preferences.xml
 A	app/src/main/resources/com/hy/mipaycard/Utils/cache.sh
 A	app/src/test/java/com/hy/mipaycard/Utils/Android12StorageTest.java
+A	app/src/test/java/com/hy/mipaycard/Utils/CacheRouteTest.java
 A	app/src/test/java/com/hy/mipaycard/Utils/CardCacheTest.java
 A	app/src/test/resources/images/14505267.png
 A	app/src/test/resources/images/16720401.png

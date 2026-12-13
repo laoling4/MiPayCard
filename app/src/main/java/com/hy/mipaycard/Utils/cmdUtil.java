@@ -24,6 +24,13 @@ public final class cmdUtil {
     private final List<String> candidates;
     private final long timeoutMs;
     private String executable;
+    private boolean masterVerified;
+
+    enum Mode {
+        DEFAULT("默认 SU"), MOUNT_MASTER("su -M");
+        final String label;
+        Mode(String label) { this.label = label; }
+    }
 
     public cmdUtil() {
         LinkedHashSet<String> paths = new LinkedHashSet<>();
@@ -67,10 +74,12 @@ public final class cmdUtil {
     }
 
     public String authorize() throws Failure {
+        executable = null;
+        masterVerified = false;
         for (String path : candidates) {
             Result result;
             try {
-                result = execute(path, "id -u", null, 4096);
+                result = execute(path, Mode.DEFAULT, "id -u", null, 4096);
             } catch (LaunchFailure missing) {
                 continue;
             }
@@ -90,11 +99,38 @@ public final class cmdUtil {
         throw new Failure("SU 不可用，未能启动可执行文件", null, null);
     }
 
-    Result run(String script, byte[] input, int maxOutput) throws Failure {
+    void verify(Mode mode) throws Failure {
         if (executable == null) authorize();
+        if (mode == Mode.DEFAULT || masterVerified) return;
         try {
-            Result result = execute(executable, script, input, maxOutput);
-            if (result.exitCode == 1 || result.exitCode == 255) authorize();
+            Result id = execute(executable, mode, "id -u", null, 4096);
+            if (id.exitCode != 0) {
+                String error = id.stderr.toLowerCase(Locale.ROOT);
+                if (error.contains("unknown option") || error.contains("invalid option")
+                        || error.contains("unrecognized option"))
+                    throw new Failure("当前 SU 不支持 -M 选项", id.exitCode, executable);
+                throw new Failure("su -M 验证命令未成功，无法使用该模式", id.exitCode, executable);
+            }
+            if (!id.text().trim().equals("0"))
+                throw new Failure("su -M 未验证到 UID 0", id.exitCode, executable);
+            masterVerified = true;
+        } catch (LaunchFailure e) {
+            throw new Failure("su -M 无法启动", null, executable);
+        }
+    }
+
+    Result run(String script, byte[] input, int maxOutput) throws Failure {
+        return run(Mode.DEFAULT, script, input, maxOutput);
+    }
+
+    Result run(Mode mode, String script, byte[] input, int maxOutput) throws Failure {
+        verify(mode);
+        try {
+            Result result = execute(executable, mode, script, input, maxOutput);
+            if (result.exitCode == 1 || result.exitCode == 255) {
+                authorize();
+                verify(mode);
+            }
             return result;
         } catch (LaunchFailure e) {
             throw new Failure("SU 进程无法启动", null, executable);
@@ -107,10 +143,12 @@ public final class cmdUtil {
 
     private static final class LaunchFailure extends IOException {}
 
-    private Result execute(String path, String script, byte[] input, int limit) throws Failure, LaunchFailure {
+    private Result execute(String path, Mode mode, String script, byte[] input, int limit) throws Failure, LaunchFailure {
         Process process;
         try {
-            process = new ProcessBuilder(path, "-c", script).start();
+            ProcessBuilder builder = mode == Mode.DEFAULT ? new ProcessBuilder(path, "-c", script)
+                    : new ProcessBuilder(path, "-M", "-c", script);
+            process = builder.start();
         } catch (IOException | SecurityException e) {
             throw new LaunchFailure();
         }

@@ -5,30 +5,73 @@ umask 077
 # Android mksh marks its extra file descriptors close-on-exec. Address the shell that owns them.
 fds=/proc/$$/fd
 
+mount_view() {
+    current=$(readlink "/proc/$$/ns/mnt" 2>/dev/null)
+    system=$(readlink /proc/1/ns/mnt 2>/dev/null)
+    if [ -z "$current" ] || [ -z "$system" ]; then view=unknown
+    elif [ "$current" = "$system" ]; then view=same
+    else view=different
+    fi
+    printf 'MIPAY_VIEW=%s\n' "$view" >&2
+}
+
+path_fail() {
+    printf 'MIPAY_STEP=%s\n' "$step" >&2
+    exit "$1"
+}
+
+# test -e also fails on EACCES. After a failed cd, use stat's C-locale errno
+# message to distinguish an absent component from a blocked or indeterminate one.
+failed_cd() {
+    if detail=$(stat -Lc %i "$1" 2>&1); then
+        [ -d "$1" ] || path_fail 46
+        path_fail "$2"
+    fi
+    case "$detail" in
+        *"No such file or directory"*) path_fail 41 ;;
+        *"Permission denied"*|*"Operation not permitted"*) path_fail 42 ;;
+        *"Not a directory"*) path_fail 46 ;;
+        *) path_fail 49 ;;
+    esac
+}
+
 enter() {
-    cd -P "$1" || exit 42
-    base=$(pwd -P) || exit 42
+    step=0
+    cd -P "$1" 2>/dev/null || failed_cd "$1" 42
+    base=$(pwd -P) || path_fail 49
     rel=$2
     while [ -n "$rel" ]; do
+        step=$((step + 1))
         part=${rel%%/*}
-        [ -x . ] || exit 42
-        [ ! -L "./$part" ] || exit 46
-        [ -e "./$part" ] || exit 41
-        [ -d "./$part" ] || exit 42
-        if ! cd -P "./$part"; then
-            [ "$rel" != "$part" ] || exit 40
-            exit 42
+        [ ! -L "./$part" ] || path_fail 46
+        if ! cd -P "./$part" 2>/dev/null; then
+            if [ "$rel" = "$part" ]; then failed_cd "./$part" 40; fi
+            failed_cd "./$part" 42
         fi
         base="$base/$part"
-        [ "$(pwd -P)" = "$base" ] || exit 46
+        [ "$(pwd -P)" = "$base" ] || path_fail 46
         [ "$rel" != "$part" ] || break
         rel=${rel#*/}
     done
-    [ -r . ] && [ -x . ] || exit 40
+    [ -r . ] && [ -x . ] || path_fail 40
 }
 
 entries() {
-    find . -maxdepth 1 -type f -name '*.0' -print0 || exit 40
+    find . -maxdepth 1 -type f -name '*.0' -print0 || path_fail 40
+}
+
+directory_id() {
+    stat -Lc '%d:%i' . || path_fail 49
+}
+
+probe_directory() {
+    entries >/dev/null
+    directory_id
+}
+
+require_directory() {
+    id=$(directory_id) || path_fail 49
+    [ "$id" = "$1" ] || path_fail 46
 }
 
 open_image() {

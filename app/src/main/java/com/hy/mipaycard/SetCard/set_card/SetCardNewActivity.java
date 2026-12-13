@@ -83,7 +83,7 @@ public class SetCardNewActivity extends AppCompatActivity {
             if (scan.lastFailure != null) CardIO.record(this, scan.lastFailure);
             if (scan.images.isEmpty()) {
                 failure("目录内没有可预览的卡面。\n" + scan.summary()
-                        + (scan.lastFailure == null ? "" : "\n" + CardIO.detail(scan.lastFailure)));
+                        + (scan.lastFailure == null ? "" : "\n" + CardCache.detail(scan.lastFailure)));
                 return;
             }
             if (scan.failed > 0) CardIO.message(this, scan.summary());
